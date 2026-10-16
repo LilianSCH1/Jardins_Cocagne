@@ -1,3 +1,19 @@
-<main>
-  <h1>{{ title() }}</h1>
-</main>
+<mat-sidenav-container class="layout">
+  <mat-sidenav #menu [mode]="modeMenu()" [opened]="!estMobile()" class="menu">
+    <app-sidebar (navigation)="estMobile() && menu.close()" />
+  </mat-sidenav>
+
+  <mat-sidenav-content>
+    @if (estMobile()) {
+      <mat-toolbar class="barre-mobile">
+        <button mat-icon-button (click)="menu.toggle()" aria-label="Ouvrir le menu">
+          <mat-icon>menu</mat-icon>
+        </button>
+        <span>Jardins de Cocagne</span>
+      </mat-toolbar>
+    }
+    <main class="contenu">
+      <router-outlet />
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>
