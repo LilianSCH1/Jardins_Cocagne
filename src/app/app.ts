@@ -14,7 +14,7 @@ import { Sidebar } from './layout/sidebar/sidebar';
   selector: 'app-root',
   imports: [RouterOutlet, MatSidenavModule, MatToolbarModule, MatButtonModule, MatIconModule, Sidebar],
   templateUrl: './app.html',
-  styleUrl: './app.css',
+  styleUrl: './app.scss',
 })
 export class App {
   /** Sur téléphone, le menu se replie et s'ouvre par-dessus la page. */

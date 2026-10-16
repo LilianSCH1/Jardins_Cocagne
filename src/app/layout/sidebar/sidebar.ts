@@ -16,7 +16,7 @@ interface LienMenu {
   selector: 'app-sidebar',
   imports: [RouterLink, RouterLinkActive, MatListModule, MatIconModule],
   templateUrl: './sidebar.html',
-  styleUrl: './sidebar.css',
+  styleUrl: './sidebar.scss',
 })
 export class Sidebar {
   protected readonly adherent = inject(AdherentService);

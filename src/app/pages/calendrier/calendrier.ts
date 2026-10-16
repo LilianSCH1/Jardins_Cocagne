@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 
 @Component({
   selector: 'app-calendrier',
-  template: `<section class="page"><h1>Calendrier de l'adhérent</h1></section>`,
+  templateUrl: './calendrier.html',
+  styleUrl: './calendrier.scss',
 })
 export class Calendrier {}

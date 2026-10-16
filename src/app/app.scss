@@ -35,6 +35,12 @@ mat-sidenav-content {
   font-weight: 600;
 }
 
+.barre-mobile .logo {
+  margin-right: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
 @media (max-width: 720px) {
   mat-sidenav-content {
     padding: 0;
