@@ -1,0 +1,81 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 20px 12px;
+  box-sizing: border-box;
+
+  /* Liens du menu : compacts, texte clair sur le fond vert foncé */
+  --mat-list-list-item-one-line-container-height: 40px;
+  --mat-list-list-item-leading-icon-start-space: 12px;
+  --mat-list-list-item-leading-icon-end-space: 12px;
+  --mat-list-list-item-leading-icon-size: 20px;
+  --mat-list-list-item-label-text-size: 0.875rem;
+  --mat-list-list-item-label-text-weight: 500;
+  --mat-list-list-item-label-text-color: var(--texte-menu);
+  --mat-list-list-item-hover-label-text-color: #fff;
+  --mat-list-list-item-focus-label-text-color: #fff;
+  --mat-list-list-item-leading-icon-color: var(--texte-menu);
+  --mat-list-list-item-hover-leading-icon-color: #fff;
+  --mat-list-list-item-hover-state-layer-color: #fff;
+  --mat-list-list-item-focus-state-layer-color: #fff;
+  --mat-list-list-item-hover-state-layer-opacity: 0.08;
+  --mat-list-active-indicator-color: var(--vert-clair);
+  --mat-list-active-indicator-shape: 8px;
+}
+
+.marque {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 28px;
+  color: #fff;
+  text-decoration: none;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.point {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #8fd3a4;
+  box-shadow: 0 0 0 4px rgba(143, 211, 164, 0.18);
+}
+
+mat-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+}
+
+a[mat-list-item] {
+  border-radius: 8px;
+}
+
+/* Page en cours : pastille vert clair, texte vert foncé */
+.mdc-list-item--activated {
+  --mat-list-list-item-label-text-color: var(--fond-menu);
+  --mat-list-list-item-hover-label-text-color: var(--fond-menu);
+  --mat-list-list-item-focus-label-text-color: var(--fond-menu);
+  --mat-list-list-item-leading-icon-color: var(--fond-menu);
+  --mat-list-list-item-hover-leading-icon-color: var(--fond-menu);
+  --mat-list-list-item-hover-state-layer-color: var(--fond-menu);
+  --mat-list-list-item-focus-state-layer-color: var(--fond-menu);
+}
+
+/* Panier, séparé du reste en bas du menu */
+.bas {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.emoji {
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  line-height: 1;
+}
