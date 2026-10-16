@@ -1,0 +1,66 @@
+@use '@angular/material' as mat;
+
+:root {
+  --accent: #2f6b4f;
+  --accent-doux: #edf4ef;
+  --texte: #18181b;
+  --texte-doux: #71717a;
+  --texte-menu: rgba(255, 255, 255, 0.78);
+  --bordure: #e3e8e4;
+  --fond-menu: #1f3d2e;
+  --vert-clair: #dcebe0;
+  --surface: #ffffff;
+}
+
+html {
+  color-scheme: light;
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$green-palette,
+      ),
+      typography: (
+        plain-family: Inter,
+        brand-family: Inter,
+      ),
+      density: 0,
+    )
+  );
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: Inter, system-ui, sans-serif;
+  color: var(--texte);
+  background: var(--fond-menu);
+  -webkit-font-smoothing: antialiased;
+}
+
+// Icônes à trait fin (Material Symbols)
+.material-symbols-outlined {
+  font-variation-settings: 'wght' 300, 'opsz' 24;
+}
+
+// Titre centré des pages, en attendant leur contenu
+.page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 0 16px;
+  box-sizing: border-box;
+  text-align: center;
+
+  h1 {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--texte);
+  }
+}

@@ -1,0 +1,37 @@
+<nav class="sidebar" aria-label="Menu principal">
+  <a class="marque" routerLink="/" (click)="navigation.emit()">
+    <span class="point" aria-hidden="true"></span>
+    Jardins de Cocagne
+  </a>
+
+  <mat-nav-list>
+    @for (lien of liens(); track lien.chemin) {
+      <a
+        mat-list-item
+        [routerLink]="lien.chemin"
+        routerLinkActive
+        #rla="routerLinkActive"
+        [activated]="rla.isActive"
+        (click)="navigation.emit()"
+      >
+        <mat-icon matListItemIcon>{{ lien.icone }}</mat-icon>
+        <span matListItemTitle>{{ lien.libelle }}</span>
+      </a>
+    }
+  </mat-nav-list>
+
+  <!-- Panier : les abonnements que l'adhérent souhaite acheter -->
+  <mat-nav-list class="bas">
+    <a
+      mat-list-item
+      routerLink="/panier"
+      routerLinkActive
+      #rlaPanier="routerLinkActive"
+      [activated]="rlaPanier.isActive"
+      (click)="navigation.emit()"
+    >
+      <span matListItemIcon class="emoji" aria-hidden="true">🧺</span>
+      <span matListItemTitle>Panier</span>
+    </a>
+  </mat-nav-list>
+</nav>
