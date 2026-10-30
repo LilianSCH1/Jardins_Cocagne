@@ -1,6 +1,6 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 
-import { AdherentService } from '../../core/adherent';
+import { SessionService } from '../../core/session';
 
 @Component({
   selector: 'app-adherent',
@@ -8,5 +8,7 @@ import { AdherentService } from '../../core/adherent';
   styleUrl: './adherent.scss',
 })
 export class Adherent {
-  protected readonly adherent = inject(AdherentService);
+  private readonly session = inject(SessionService);
+
+  protected readonly estAdherent = computed(() => this.session.role() === 'adherent');
 }

@@ -5,15 +5,18 @@ import {
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { MatIconRegistry } from '@angular/material/icon';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
 
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes),
-    // <mat-icon> utilise la police Material Symbols (trait plus fin que Material Icons)
+    provideRouter(routes, withComponentInputBinding()),
+    /**
+     * Les <mat-icon> utilisent la police Material Symbols, dont le trait est plus fin
+     * que celui de Material Icons.
+     */
     provideAppInitializer(() => {
       inject(MatIconRegistry).setDefaultFontSetClass('material-symbols-outlined');
     }),
