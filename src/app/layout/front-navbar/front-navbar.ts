@@ -6,6 +6,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/ro
 import { filter } from 'rxjs';
 
 import { entreesFront } from '../../core/navigation';
+import { GardenBackground } from './garden-background/garden-background';
 import { SessionService, type Role } from '../../core/session';
 
 /**
@@ -16,7 +17,7 @@ import { SessionService, type Role } from '../../core/session';
  */
 @Component({
   selector: 'app-front-navbar',
-  imports: [RouterLink, RouterLinkActive, MatIconModule, MatMenuModule],
+  imports: [RouterLink, RouterLinkActive, MatIconModule, MatMenuModule, GardenBackground],
   templateUrl: './front-navbar.html',
   styleUrl: './front-navbar.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
