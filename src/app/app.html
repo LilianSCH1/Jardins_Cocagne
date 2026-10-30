@@ -1,20 +1,9 @@
-<mat-sidenav-container class="layout">
-  <mat-sidenav #menu [mode]="modeMenu()" [opened]="!estMobile()" class="menu">
-    <app-sidebar (navigation)="estMobile() && menu.close()" />
-  </mat-sidenav>
+@if (estFront()) {
+  <app-front-navbar />
+} @else {
+  <app-sidebar />
+}
 
-  <mat-sidenav-content>
-    @if (estMobile()) {
-      <mat-toolbar class="barre-mobile">
-        <button mat-icon-button (click)="menu.toggle()" aria-label="Ouvrir le menu">
-          <mat-icon>menu</mat-icon>
-        </button>
-        <img class="logo" src="logo.png" alt="" width="30" height="30" />
-        <span>Jardins de Cocagne</span>
-      </mat-toolbar>
-    }
-    <main class="contenu">
-      <router-outlet />
-    </main>
-  </mat-sidenav-content>
-</mat-sidenav-container>
+<main class="contenu" [class.contenu--front]="estFront()">
+  <router-outlet />
+</main>

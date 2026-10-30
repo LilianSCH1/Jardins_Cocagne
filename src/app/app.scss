@@ -1,57 +1,38 @@
-/* Le menu est posé sur le fond vert foncé, la page dans une carte blanche à côté */
-.layout {
-  height: 100%;
-  background: var(--fond-menu);
-}
-
-.menu {
-  width: 248px;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-}
-
-mat-sidenav-content {
-  padding: 8px 8px 8px 0;
-  box-sizing: border-box;
+:host {
+  display: block;
+  min-height: 100%;
 }
 
 .contenu {
-  height: 100%;
+  height: calc(100vh - 2 * var(--ecart));
+  margin: var(--ecart) var(--ecart) var(--ecart) var(--decalage-rail);
   box-sizing: border-box;
+  border: 1px solid var(--bordure);
   border-radius: 14px;
   background: var(--surface);
   overflow: auto;
 }
 
-/* Téléphone : barre en haut, page sur toute la largeur */
-.barre-mobile {
-  height: 56px;
-  gap: 4px;
-  background: var(--fond-menu);
-  color: #fff;
-  --mat-icon-button-icon-color: #fff;
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-
-.barre-mobile .logo {
-  margin-right: 8px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
-}
-
 @media (max-width: 720px) {
-  mat-sidenav-content {
-    padding: 0;
+  .contenu {
+    height: calc(100vh - var(--ecart) - var(--hauteur-barre) - var(--ecart));
+    margin: var(--ecart) var(--ecart) calc(var(--hauteur-barre) + var(--ecart));
   }
+}
 
-  .menu {
-    background: var(--fond-menu);
-  }
+.contenu.contenu--front {
+  height: auto;
+  min-height: 100vh;
+  margin: 0;
+  padding: 2rem 2rem 2rem calc(var(--front-menu-largeur) + 2rem);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
 
-  mat-toolbar + .contenu {
-    height: calc(100% - 56px);
-    border-radius: 14px 14px 0 0;
+@media (max-width: 900px) {
+  .contenu.contenu--front {
+    padding: 4.5rem 1rem 1.5rem;
   }
 }

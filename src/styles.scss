@@ -1,15 +1,18 @@
 @use '@angular/material' as mat;
 
 :root {
-  --accent: #2f6b4f;
-  --accent-doux: #edf4ef;
-  --texte: #18181b;
-  --texte-doux: #71717a;
-  --texte-menu: rgba(255, 255, 255, 0.78);
-  --bordure: #e3e8e4;
-  --fond-menu: #1f3d2e;
+  --vert-fonce: #1d3b2a;
+  --vert-moyen: #2f6b4f;
   --vert-clair: #dcebe0;
+  --fond-page: #eef0e9;
   --surface: #ffffff;
+  --bordure: #e4e8e1;
+  --texte: #16241c;
+  --texte-doux: #64756a;
+  --ecart: 1rem;
+  --hauteur-barre: 3.9rem;
+  --front-menu-largeur: 268px;
+  --decalage-rail: 7.5rem;
 }
 
 html {
@@ -37,16 +40,14 @@ body {
 body {
   font-family: Inter, system-ui, sans-serif;
   color: var(--texte);
-  background: var(--fond-menu);
+  background: var(--fond-page);
   -webkit-font-smoothing: antialiased;
 }
 
-// Icônes à trait fin (Material Symbols)
 .material-symbols-outlined {
   font-variation-settings: 'wght' 300, 'opsz' 24;
 }
 
-// Titre centré des pages, en attendant leur contenu
 .page {
   display: flex;
   align-items: center;
@@ -63,4 +64,36 @@ body {
     letter-spacing: -0.02em;
     color: var(--texte);
   }
+}
+
+.front-menu__compte-panneau {
+  min-width: 16rem;
+}
+
+.front-menu__compte-panneau .front-menu__compte-entete {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.7rem 1rem 0.55rem;
+}
+
+.front-menu__compte-panneau .front-menu__compte-entete strong {
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
+.front-menu__compte-panneau .front-menu__compte-entete span {
+  color: var(--texte-doux);
+  font-size: 0.72rem;
+}
+
+.front-menu__compte-panneau .front-menu__compte-demo {
+  margin-top: 0.25rem;
+  padding: 0.55rem 1rem 0.3rem;
+  border-top: 1px solid var(--bordure);
+  color: var(--texte-doux);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
 }

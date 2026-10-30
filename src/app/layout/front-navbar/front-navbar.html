@@ -1,0 +1,160 @@
+<button
+  type="button"
+  class="front-menu__bouton"
+  [class.front-menu__bouton--cache]="ouvert()"
+  (click)="basculer()"
+  [attr.aria-expanded]="ouvert()"
+  aria-controls="front-menu"
+  [attr.aria-label]="ouvert() ? 'Fermer le menu' : 'Ouvrir le menu'"
+>
+  <mat-icon aria-hidden="true">{{ ouvert() ? 'close' : 'menu' }}</mat-icon>
+</button>
+
+<div
+  class="front-menu__voile"
+  [class.front-menu__voile--visible]="ouvert()"
+  (click)="fermer()"
+  aria-hidden="true"
+></div>
+
+<aside
+  id="front-menu"
+  class="front-menu"
+  [class.front-menu--ouvert]="ouvert()"
+  [attr.aria-hidden]="estMobile() && !ouvert() ? 'true' : null"
+  [attr.inert]="estMobile() && !ouvert() ? '' : null"
+>
+  <div class="front-menu__entete">
+    <a
+      class="front-menu__marque"
+      [routerLink]="session.accueil()"
+      (click)="fermer()"
+      aria-label="Jardins de Cocagne, accueil"
+    >
+      <span class="front-menu__logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path
+            d="M16 3C8.8 7.4 5.5 13.2 5.5 19.2c0 4.5 2.9 7.3 6.9 7.3 6.3 0 12-6.1 14.5-16.5-4.2 1.4-7.8 4-10.4 7.4.6-4.6.5-9.2-.5-14.4Z"
+            fill="currentColor"
+          />
+          <path
+            d="M16 3c-1.4 7.5-1.7 13.8-.9 19"
+            stroke="#fff"
+            stroke-width="1.1"
+            stroke-linecap="round"
+          />
+        </svg>
+      </span>
+      <span class="front-menu__nom">
+        <strong>Jardins de Cocagne</strong>
+        <small>{{ session.jardin() }}-les-Vosges</small>
+      </span>
+    </a>
+
+    <button
+      type="button"
+      class="front-menu__fermer"
+      (click)="fermer()"
+      aria-label="Fermer le menu"
+    >
+      <mat-icon aria-hidden="true">close</mat-icon>
+    </button>
+  </div>
+
+  <div class="front-menu__section">
+    <span>{{ estVisiteur() ? 'Découvrir' : 'Mon espace' }}</span>
+  </div>
+
+  <nav class="front-menu__nav" aria-label="Navigation principale">
+    @for (lien of liens(); track lien.chemin + lien.libelle; let i = $index) {
+      <a
+        class="front-menu__lien"
+        [class.front-menu__lien--cta]="estVisiteur() && lien.chemin === '/adherent'"
+        [style.--i]="i"
+        [routerLink]="lien.chemin"
+        routerLinkActive="front-menu__lien--actif"
+        [routerLinkActiveOptions]="{ exact: true }"
+        ariaCurrentWhenActive="page"
+        (click)="fermer()"
+      >
+        <mat-icon aria-hidden="true">{{ lien.icone }}</mat-icon>
+        <span>{{ lien.libelle }}</span>
+      </a>
+    }
+  </nav>
+
+  <div class="front-menu__reseau">
+    <span class="front-menu__reseau-point" aria-hidden="true"></span>
+    <span>Réseau Cocagne · {{ session.jardin() }}</span>
+  </div>
+
+  <div class="front-menu__pied">
+    @if (estVisiteur()) {
+      <button
+        type="button"
+        class="front-menu__connexion"
+        [matMenuTriggerFor]="compte"
+        aria-haspopup="menu"
+      >
+        Se connecter
+      </button>
+    } @else {
+      <button
+        type="button"
+        class="front-menu__compte"
+        [matMenuTriggerFor]="compte"
+        [attr.aria-label]="'Mon compte : ' + session.etiquette()"
+        aria-haspopup="menu"
+      >
+        <span class="front-menu__avatar" aria-hidden="true">{{ initiale() }}</span>
+        <span class="front-menu__compte-texte">
+          <strong class="front-menu__compte-nom">{{ session.etiquette() }}</strong>
+          <small>Adhérente · {{ session.jardin() }}</small>
+        </span>
+        <mat-icon aria-hidden="true">more_vert</mat-icon>
+      </button>
+    }
+  </div>
+</aside>
+
+<mat-menu #compte="matMenu" class="front-menu__compte-panneau">
+  @if (estVisiteur()) {
+    <div class="front-menu__compte-entete">
+      <strong>Se connecter</strong>
+      <span>Prototype : choisissez un profil</span>
+    </div>
+    <button mat-menu-item (click)="seConnecter()">
+      <mat-icon aria-hidden="true">person</mat-icon>
+      <span>Espace adhérent</span>
+    </button>
+  } @else {
+    <div class="front-menu__compte-entete">
+      <strong>{{ session.etiquette() }}</strong>
+      <span>{{ session.jardin() }} · Espace adhérent</span>
+    </div>
+    <a mat-menu-item routerLink="/adherent" (click)="fermer()">
+      <mat-icon aria-hidden="true">person</mat-icon>
+      <span>Mon espace</span>
+    </a>
+    <a mat-menu-item routerLink="/factures" (click)="fermer()">
+      <mat-icon aria-hidden="true">receipt_long</mat-icon>
+      <span>Mes factures</span>
+    </a>
+    <button mat-menu-item (click)="seDeconnecter()">
+      <mat-icon aria-hidden="true">logout</mat-icon>
+      <span>Se déconnecter</span>
+    </button>
+  }
+
+  <div class="front-menu__compte-demo">Changer de rôle</div>
+  @for (role of session.roles; track role) {
+    <button
+      mat-menu-item
+      (click)="choisirRole(role)"
+      [disabled]="session.role() === role"
+    >
+      <mat-icon aria-hidden="true">{{ role === 'visiteur' ? 'public' : 'switch_account' }}</mat-icon>
+      <span>{{ session.etiquetteDe(role) }}</span>
+    </button>
+  }
+</mat-menu>
