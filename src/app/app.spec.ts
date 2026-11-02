@@ -4,7 +4,6 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { App } from './app';
 import { routes } from './app.routes';
-import { indiceActif, lignesDe } from './core/navigation';
 import { SessionService, type Role } from './core/session';
 import { Placeholder } from './pages/placeholder';
 
@@ -18,17 +17,9 @@ async function afficher(role: Role, url?: string): Promise<HTMLElement> {
 }
 
 function libelles(vue: HTMLElement): string[] {
-  const front = [...vue.querySelectorAll('.front-menu__nav .front-menu__lien > span')];
-  if (front.length > 0) {
-    return front.map((noeud) => noeud.textContent?.trim() ?? '');
-  }
-  return [...vue.querySelectorAll('.rail__menu .rail__item span')].map(
+  return [...vue.querySelectorAll('.navbar__nav .navbar__lien > span')].map(
     (noeud) => noeud.textContent?.trim() ?? '',
   );
-}
-
-function liens(vue: HTMLElement): HTMLElement[] {
-  return [...vue.querySelectorAll<HTMLElement>('.rail__menu .rail__item .rail__lien')];
 }
 
 describe('App', () => {
@@ -43,31 +34,42 @@ describe('App', () => {
     expect(TestBed.createComponent(App).componentInstance).toBeTruthy();
   });
 
-  it('affiche la navbar front office au visiteur', async () => {
+  it('affiche la navbar au visiteur', async () => {
     const vue = await afficher('visiteur');
 
-    expect(vue.querySelector('app-front-navbar')).not.toBeNull();
-    expect(vue.querySelector('app-sidebar')).toBeNull();
-    expect(vue.querySelector('.front-menu__marque')?.textContent).toContain('Jardins de Cocagne');
-    expect(vue.querySelector('.front-menu__connexion')?.textContent).toContain('Se connecter');
+    expect(vue.querySelector('.navbar__marque')?.textContent).toContain('Jardins de Cocagne');
+    expect(vue.querySelector('.navbar__connexion')?.textContent).toContain('Se connecter');
   });
 
-  it('garde le rail pour les écrans de gestion', async () => {
-    const vue = await afficher('direction');
+  it.each<Role>(['adherent', 'livreur', 'benevole', 'salarie', 'direction', 'reseau', 'partenaire'])(
+    'affiche la même navbar et le compte au rôle %s',
+    async (role) => {
+      const vue = await afficher(role);
 
-    expect(vue.querySelector('app-sidebar')).not.toBeNull();
-    expect(vue.querySelector('app-front-navbar')).toBeNull();
+      expect(vue.querySelector('app-navbar .navbar')).not.toBeNull();
+      expect(vue.querySelector('app-navbar app-garden-background')).not.toBeNull();
+      expect(vue.querySelector('.navbar__marque')?.textContent).toContain('Jardins de Cocagne');
+      expect(vue.querySelector('.navbar__compte-nom')?.textContent).toContain(
+        TestBed.inject(SessionService).etiquette(),
+      );
+    },
+  );
+
+  it('affiche le titre de section du rôle', async () => {
+    const titre = (vue: HTMLElement) => vue.querySelector('.navbar__section')?.textContent?.trim();
+
+    expect(titre(await afficher('direction'))).toBe('Gestion');
   });
 
   it('affiche le compte de l’adhérente dans la navbar', async () => {
     const vue = await afficher('adherent');
 
-    expect(vue.querySelector('.front-menu__compte-nom')?.textContent).toContain('Claire');
+    expect(vue.querySelector('.navbar__compte-nom')?.textContent).toContain('Claire');
   });
 
-  it('marque la page courante dans la navbar front office', async () => {
+  it('marque la page courante dans la navbar', async () => {
     const vue = await afficher('visiteur', '/carte');
-    const actif = vue.querySelector('.front-menu__lien[aria-current="page"] > span');
+    const actif = vue.querySelector('.navbar__lien[aria-current="page"] > span');
 
     expect(actif?.textContent?.trim()).toBe('Points de dépôt');
   });
@@ -78,11 +80,11 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
 
-    const burger = fixture.nativeElement.querySelector('.front-menu__bouton') as HTMLButtonElement;
+    const burger = fixture.nativeElement.querySelector('.navbar__bouton') as HTMLButtonElement;
     burger.click();
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.querySelector('.front-menu--ouvert')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.navbar--ouvert')).not.toBeNull();
     expect(burger.getAttribute('aria-expanded')).toBe('true');
   });
 
@@ -128,44 +130,11 @@ describe('App', () => {
     expect(libelles(await afficher('partenaire'))).toEqual(['Documentation API']);
   });
 
-  it('affiche la marque et le compte, en haut et en bas du rail', async () => {
-    const vue = await afficher('direction');
-
-    expect(vue.querySelector('.rail__marque span')?.textContent).toContain('Jardins de Cocagne');
-    expect(vue.querySelector('.rail__marque span')?.textContent).toContain('Thaon');
-    expect(vue.querySelector('.rail__pied span')?.textContent).toContain('Marie (direction)');
-  });
-
-  it('marque la page courante et pose la pastille dessus', async () => {
-    const vue = await afficher('direction', '/gestion/tournees');
-    const actif = liens(vue).findIndex((lien) => lien.getAttribute('aria-current') === 'page');
-
-    expect(actif).toBe(4);
-    expect((vue.querySelector('.rail') as HTMLElement).style.getPropertyValue('--case')).toBe('4');
-  });
-
   it("suit l'entrée la plus précise, pas son parent", async () => {
     const vue = await afficher('direction', '/gestion/adherents');
+    const actifs = [...vue.querySelectorAll('.navbar__lien[aria-current="page"] > span')];
 
-    expect(liens(vue).findIndex((lien) => lien.getAttribute('aria-current') === 'page')).toBe(1);
-  });
-});
-
-describe('indiceActif', () => {
-  const entrees = lignesDe('direction').map((ligne) => ligne.entree);
-
-  it('choisit la correspondance la plus précise', () => {
-    expect(indiceActif('/gestion/adherents', entrees)).toBe(1);
-    expect(indiceActif('/gestion', entrees)).toBe(0);
-  });
-
-  it("retombe sur la première entrée quand rien ne correspond", () => {
-    expect(indiceActif('/inconnu', entrees)).toBe(0);
-    expect(indiceActif('/', entrees)).toBe(0);
-  });
-
-  it('ne marque aucun groupe quand le rôle n\'en voit qu\'un', () => {
-    expect(lignesDe('direction').some((ligne) => ligne.debut)).toBe(false);
+    expect(actifs.map((noeud) => noeud.textContent?.trim())).toEqual(['Adhérents']);
   });
 });
 

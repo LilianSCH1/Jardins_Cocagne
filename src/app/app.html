@@ -1,9 +1,5 @@
-@if (estFront()) {
-  <app-front-navbar />
-} @else {
-  <app-sidebar />
-}
+<app-navbar />
 
-<main class="contenu" [class.contenu--front]="estFront()">
+<main class="contenu">
   <router-outlet />
 </main>

@@ -9,10 +9,7 @@
   --bordure: #e4e8e1;
   --texte: #16241c;
   --texte-doux: #64756a;
-  --ecart: 1rem;
-  --hauteur-barre: 3.9rem;
-  --front-menu-largeur: 268px;
-  --decalage-rail: 7.5rem;
+  --navbar-largeur: 268px;
 }
 
 html {
@@ -66,28 +63,28 @@ body {
   }
 }
 
-.front-menu__compte-panneau {
+.navbar__compte-panneau {
   min-width: 16rem;
 }
 
-.front-menu__compte-panneau .front-menu__compte-entete {
+.navbar__compte-panneau .navbar__compte-entete {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
   padding: 0.7rem 1rem 0.55rem;
 }
 
-.front-menu__compte-panneau .front-menu__compte-entete strong {
+.navbar__compte-panneau .navbar__compte-entete strong {
   font-size: 0.86rem;
   font-weight: 650;
 }
 
-.front-menu__compte-panneau .front-menu__compte-entete span {
+.navbar__compte-panneau .navbar__compte-entete span {
   color: var(--texte-doux);
   font-size: 0.72rem;
 }
 
-.front-menu__compte-panneau .front-menu__compte-demo {
+.navbar__compte-panneau .navbar__compte-demo {
   margin-top: 0.25rem;
   padding: 0.55rem 1rem 0.3rem;
   border-top: 1px solid var(--bordure);

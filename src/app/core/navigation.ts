@@ -1,6 +1,6 @@
 import type { Role } from './session';
 
-/** Entrée du menu latéral. */
+/** Entrée du menu. */
 export interface Entree {
   readonly chemin: string;
   readonly libelle: string;
@@ -66,19 +66,28 @@ export const SECTIONS: readonly Section[] = [
   },
 ];
 
+/** Titres propres au front office ; les autres rôles lisent celui de leur section. */
+const TITRES_MENU: Partial<Readonly<Record<Role, string>>> = {
+  visiteur: 'Découvrir',
+  adherent: 'Mon espace',
+};
+
 /**
- * Entrées de la navbar front office pour un rôle.
+ * Menu d'un rôle : le titre affiché au-dessus des liens et les entrées visibles.
  *
- * La section « Espace adhérent » reste la source unique : le visiteur y trouve la
- * découverte et l'inscription, l'adhérent ses écrans personnels. Les routes et la
- * garde continuent de lire les mêmes entrées.
+ * `SECTIONS` reste la source unique : le menu, les routes et la garde lisent les mêmes
+ * entrées.
  */
-export function entreesFront(role: Role): readonly Entree[] {
-  return (
-    SECTIONS.find((section) => section.titre === 'Espace adhérent')?.entrees.filter((entree) =>
-      entree.roles.includes(role),
-    ) ?? []
-  );
+export function menuDe(role: Role): Section {
+  const sections = SECTIONS.map((section) => ({
+    titre: section.titre,
+    entrees: section.entrees.filter((entree) => entree.roles.includes(role)),
+  })).filter((section) => section.entrees.length > 0);
+
+  return {
+    titre: TITRES_MENU[role] ?? sections[0]?.titre ?? '',
+    entrees: sections.flatMap((section) => section.entrees),
+  };
 }
 
 /**
@@ -92,43 +101,4 @@ export function rolesAutorises(chemin: string): readonly Role[] {
     (entree) => entree.chemin === chemin,
   );
   return [...new Set(entrees.flatMap((entree) => entree.roles))];
-}
-
-/**
- * Entrées visibles pour un rôle, à plat, le début de chaque groupe marqué.
- *
- * L'ordre suit celui des sections : la pastille du rail peut donc se placer sur un
- * simple index, sans savoir de quel groupe vient l'entrée.
- */
-export function lignesDe(role: Role): readonly Ligne[] {
-  return SECTIONS.map((section) => ({
-    entrees: section.entrees.filter((entree) => entree.roles.includes(role)),
-  }))
-    .filter((section) => section.entrees.length > 0)
-    .flatMap((section, groupe) =>
-      section.entrees.map((entree, rang) => ({ entree, debut: rang === 0 && groupe > 0 })),
-    );
-}
-
-/** Entrée du rail, avec le trait qui ouvre un nouveau groupe. */
-export interface Ligne {
-  readonly entree: Entree;
-  readonly debut: boolean;
-}
-
-/**
- * Index de l'entrée correspondant au chemin courant, ou 0 si aucun ne correspond.
- *
- * Un chemin précis l'emporte sur son parent : `/gestion/adherents` désigne l'entrée
- * « Adhérents », pas « Accueil ».
- */
-export function indiceActif(chemin: string, entrees: readonly Entree[]): number {
-  let meilleur = -1;
-  entrees.forEach((entree, rang) => {
-    const correspond = chemin === entree.chemin || chemin.startsWith(`${entree.chemin}/`);
-    if (correspond && (meilleur < 0 || entree.chemin.length > entrees[meilleur].chemin.length)) {
-      meilleur = rang;
-    }
-  });
-  return Math.max(meilleur, 0);
 }

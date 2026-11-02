@@ -11,5 +11,5 @@ npm start
 
 L'application est disponible sur `http://localhost:4200`. Le menu de compte permet de
 changer de rôle pour tester le front office, la gestion, l'application livreur et l'accès
-API. Le menu front office est vertical, fixe et occupe toute la hauteur de l'écran ; son
-contenu et son pied de page s'adaptent au visiteur ou à l'adhérent connecté.
+API. Le menu est le même pour tous les rôles : vertical, fixe et sur toute la hauteur de
+l'écran. Seuls ses liens et son pied de page changent selon le rôle.

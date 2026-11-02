@@ -4,35 +4,13 @@
 }
 
 .contenu {
-  height: calc(100vh - 2 * var(--ecart));
-  margin: var(--ecart) var(--ecart) var(--ecart) var(--decalage-rail);
-  box-sizing: border-box;
-  border: 1px solid var(--bordure);
-  border-radius: 14px;
-  background: var(--surface);
-  overflow: auto;
-}
-
-@media (max-width: 720px) {
-  .contenu {
-    height: calc(100vh - var(--ecart) - var(--hauteur-barre) - var(--ecart));
-    margin: var(--ecart) var(--ecart) calc(var(--hauteur-barre) + var(--ecart));
-  }
-}
-
-.contenu.contenu--front {
-  height: auto;
   min-height: 100vh;
-  margin: 0;
-  padding: 2rem 2rem 2rem calc(var(--front-menu-largeur) + 2rem);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  overflow: visible;
+  padding: 2rem 2rem 2rem calc(var(--navbar-largeur) + 2rem);
+  box-sizing: border-box;
 }
 
 @media (max-width: 900px) {
-  .contenu.contenu--front {
+  .contenu {
     padding: 4.5rem 1rem 1.5rem;
   }
 }

@@ -5,32 +5,33 @@ import { MatMenuModule } from '@angular/material/menu';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
 
-import { entreesFront } from '../../core/navigation';
+import { menuDe } from '../../core/navigation';
 import { GardenBackground } from './garden-background/garden-background';
 import { SessionService, type Role } from '../../core/session';
 
 /**
- * Menu vertical du front office.
+ * Menu vertical de l'application, le même pour tous les rôles.
  *
- * Le contenu s'adapte au visiteur et à l'adhérent. La barre reste fixe et prend toute
- * la hauteur de l'écran ; sur téléphone, elle devient un tiroir.
+ * Seul le contenu change selon le rôle. La barre reste fixe et prend toute la hauteur
+ * de l'écran ; sur téléphone, elle devient un tiroir.
  */
 @Component({
-  selector: 'app-front-navbar',
+  selector: 'app-navbar',
   imports: [RouterLink, RouterLinkActive, MatIconModule, MatMenuModule, GardenBackground],
-  templateUrl: './front-navbar.html',
-  styleUrl: './front-navbar.css',
+  templateUrl: './navbar.html',
+  styleUrl: './navbar.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:keydown.escape)': 'fermer()',
   },
 })
-export class FrontNavbar {
+export class Navbar {
   protected readonly session = inject(SessionService);
   private readonly routeur = inject(Router);
 
-  protected readonly liens = computed(() => entreesFront(this.session.role()));
+  protected readonly menu = computed(() => menuDe(this.session.role()));
   protected readonly estVisiteur = computed(() => this.session.role() === 'visiteur');
+  protected readonly estAdherent = computed(() => this.session.role() === 'adherent');
   protected readonly ouvert = signal(false);
 
   protected readonly initiale = computed(() => {
