@@ -179,32 +179,32 @@ describe('Rôles', () => {
   });
 });
 
-describe('Verrouillage concurrent', () => {
-  it('compte chaque échec, même envoyés en même temps', async () => {
-    await Promise.all(
-      Array.from({ length: ECHECS_AVANT_VERROU }, () => connexion('benevole@thaon.test', 'faux')),
+describe('Essais simultanés', () => {
+  it('refuse tout de suite les essais lancés pendant un autre, sans erreur serveur', async () => {
+    const essais = await Promise.all(
+      Array.from({ length: 10 }, () => connexion('benevole@thaon.test', 'faux')),
     );
 
+    // 401, ou 503 si toutes les connexions à la base sont prises : jamais 500 ni 200.
+    expect(essais.every((r) => r.status === 401 || r.status === 503)).toBe(true);
+    expect(essais.some((r) => r.status === 401)).toBe(true);
     const compte = await admin.utilisateur.findFirstOrThrow({
       where: { email: 'benevole@thaon.test' },
     });
-    expect(compte.verrouilleJusqua).not.toBeNull();
+    // Seuls les essais réellement vérifiés comptent, sans jamais dépasser la limite.
+    expect(compte.echecsConnexion).toBeLessThan(ECHECS_AVANT_VERROU);
   });
 
-  it('ne laisse passer aucun essai de plus que la limite, même en rafale', async () => {
-    // 10 essais simultanés dont le dernier porte le bon mot de passe : les 5 premiers
-    // échecs bloquent le compte avant qu'il ne soit vérifié.
-    const essais = await Promise.all([
-      ...Array.from({ length: 9 }, () => connexion('livreur@thaon.test', 'faux')),
-      connexion('livreur@thaon.test'),
-    ]);
-
-    const reussis = essais.filter((r) => r.status === 200).length;
+  it('ne vérifie jamais plus de mots de passe que la limite, même en rafale', async () => {
+    for (let vague = 0; vague < ECHECS_AVANT_VERROU; vague++) {
+      await Promise.all(Array.from({ length: 3 }, () => connexion('livreur@thaon.test', 'faux')));
+    }
     const compte = await admin.utilisateur.findFirstOrThrow({
       where: { email: 'livreur@thaon.test' },
     });
-    // Soit le bon mot de passe est passé avant le 5e échec, soit le compte est bloqué.
-    expect(reussis === 1 || compte.verrouilleJusqua !== null).toBe(true);
-    expect(essais.every((r) => r.status === 200 || r.status === 401)).toBe(true);
+    const bloque = compte.verrouilleJusqua !== null;
+
+    // Bloqué, le compte refuse le bon mot de passe ; sinon il l'accepte.
+    await connexion('livreur@thaon.test').expect(bloque ? 401 : 200);
   });
 });

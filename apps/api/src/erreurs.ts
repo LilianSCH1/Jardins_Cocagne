@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import type { ReponseErreur } from '@cocagne/shared';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import type { z } from 'zod';
@@ -62,6 +63,20 @@ export const gererErreurs: ErrorRequestHandler = (erreur: unknown, req, res, _ne
     const corps: ReponseErreur = { erreur: { code: erreur.code, message: erreur.message } };
     if (erreur.details) corps.erreur.details = erreur.details;
     res.status(erreur.statut).json(corps);
+    return;
+  }
+
+  // Toutes les connexions à la base sont occupées : refus temporaire, pas une panne.
+  if (erreur instanceof Prisma.PrismaClientKnownRequestError && erreur.code === 'P2028') {
+    res
+      .status(503)
+      .set('Retry-After', '2')
+      .json({
+        erreur: {
+          code: 'serveur_occupe',
+          message: 'Le serveur est très sollicité. Réessayez dans quelques secondes.',
+        },
+      } satisfies ReponseErreur);
     return;
   }
 

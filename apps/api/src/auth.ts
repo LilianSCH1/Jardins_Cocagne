@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import {
   schemaConnexion,
   type Reponse,
@@ -82,74 +82,71 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
     const jardin = jardinDe(req);
     const maintenant = new Date();
 
-    const tentative = await dansJardin(
-      prisma,
-      jardin.id,
-      async (tx): Promise<Tentative> => {
-        // Verrou de ligne jusqu'à la fin de la transaction : les essais sur un même
-        // compte passent l'un après l'autre, chacun voit le compteur et le blocage
-        // laissés par le précédent.
-        await tx.$executeRaw`
-        SELECT 1 FROM utilisateurs
-        WHERE jardin_id = ${jardin.id}::uuid AND email = ${email}
-        FOR UPDATE`;
-        const compte = await tx.utilisateur.findUnique({
-          where: { jardinId_email: { jardinId: jardin.id, email } },
-        });
-        if (!compte || (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant)) {
-          await verifierLeurre(motDePasse);
-          return { issue: 'refusee' };
-        }
+    const tentative = await dansJardin(prisma, jardin.id, async (tx): Promise<Tentative> => {
+      // Verrou de ligne jusqu'à la fin de la transaction : chaque essai voit le
+      // compteur et le blocage laissés par le précédent. NOWAIT : un essai lancé
+      // pendant qu'un autre est en cours sur le même compte est refusé tout de
+      // suite, au lieu d'attendre en occupant une connexion à la base.
+      await tx.$executeRaw`
+          SELECT 1 FROM utilisateurs
+          WHERE jardin_id = ${jardin.id}::uuid AND email = ${email}
+          FOR UPDATE NOWAIT`;
+      const compte = await tx.utilisateur.findUnique({
+        where: { jardinId_email: { jardinId: jardin.id, email } },
+      });
+      if (!compte || (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant)) {
+        await verifierLeurre(motDePasse);
+        return { issue: 'refusee' };
+      }
 
-        if (!(await argon2.verify(compte.motDePasse, motDePasse))) {
-          // Incrément atomique : des essais simultanés ne peuvent pas se perdre.
-          const { echecsConnexion } = await tx.utilisateur.update({
-            where: { id: compte.id },
-            data: { echecsConnexion: { increment: 1 } },
-            select: { echecsConnexion: true },
-          });
-          if (echecsConnexion >= ECHECS_AVANT_VERROU) {
-            await tx.utilisateur.update({
-              where: { id: compte.id },
-              data: {
-                echecsConnexion: 0,
-                verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
-              },
-            });
-          }
-          return { issue: 'refusee' };
-        }
-
-        await tx.utilisateur.update({
+      if (!(await argon2.verify(compte.motDePasse, motDePasse))) {
+        // Incrément atomique : des essais simultanés ne peuvent pas se perdre.
+        const { echecsConnexion } = await tx.utilisateur.update({
           where: { id: compte.id },
-          data: { echecsConnexion: 0, verrouilleJusqua: null },
+          data: { echecsConnexion: { increment: 1 } },
+          select: { echecsConnexion: true },
         });
-        const jeton = randomBytes(32).toString('base64url');
-        await tx.session.create({
-          data: {
-            jardinId: jardin.id,
-            utilisateurId: compte.id,
-            empreinte: empreinte(jeton),
-            expireLe: new Date(maintenant.getTime() + DUREE_SESSION_MS),
-          },
-        });
-        return {
-          issue: 'reussie',
-          jeton,
-          utilisateur: {
-            id: compte.id,
-            email: compte.email,
-            nom: compte.nom,
-            prenom: compte.prenom,
-            role: compte.role,
-            jardin: { slug: jardin.slug, nom: jardin.nom },
-          },
-        };
-      },
-      // Les essais sur un même compte attendent leur tour (verrou ci-dessus) : chacun
-      // dure le temps d'un hachage argon2, on leur laisse donc de la marge.
-      { maxWait: 10_000, timeout: 15_000 },
-    );
+        if (echecsConnexion >= ECHECS_AVANT_VERROU) {
+          await tx.utilisateur.update({
+            where: { id: compte.id },
+            data: {
+              echecsConnexion: 0,
+              verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
+            },
+          });
+        }
+        return { issue: 'refusee' };
+      }
+
+      await tx.utilisateur.update({
+        where: { id: compte.id },
+        data: { echecsConnexion: 0, verrouilleJusqua: null },
+      });
+      const jeton = randomBytes(32).toString('base64url');
+      await tx.session.create({
+        data: {
+          jardinId: jardin.id,
+          utilisateurId: compte.id,
+          empreinte: empreinte(jeton),
+          expireLe: new Date(maintenant.getTime() + DUREE_SESSION_MS),
+        },
+      });
+      return {
+        issue: 'reussie',
+        jeton,
+        utilisateur: {
+          id: compte.id,
+          email: compte.email,
+          nom: compte.nom,
+          prenom: compte.prenom,
+          role: compte.role,
+          jardin: { slug: jardin.slug, nom: jardin.nom },
+        },
+      };
+    }).catch((erreur: unknown): Tentative => {
+      if (estVerrouOccupe(erreur)) return { issue: 'refusee' };
+      throw erreur;
+    });
 
     // Les échecs sont enregistrés avant de répondre en erreur : la transaction est validée.
     if (tentative.issue === 'refusee') {
@@ -230,6 +227,14 @@ export function exigerRole(...roles: readonly RoleApi[]): RequestHandler {
     if (!req.utilisateur) next(ErreurApi.nonConnecte());
     else next(roles.includes(req.utilisateur.role) ? undefined : ErreurApi.interdit());
   };
+}
+
+/** Erreur PostgreSQL 55P03 (lock_not_available), levée par FOR UPDATE NOWAIT. */
+function estVerrouOccupe(erreur: unknown): boolean {
+  return (
+    erreur instanceof Prisma.PrismaClientKnownRequestError &&
+    (erreur.meta?.['code'] === '55P03' || erreur.message.includes('55P03'))
+  );
 }
 
 function lireCookie(req: Request, nom: string): string | undefined {

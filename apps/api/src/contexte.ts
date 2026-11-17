@@ -34,12 +34,11 @@ export function dansJardin<T>(
   prisma: PrismaClient,
   jardinId: string,
   travail: (tx: Transaction) => Promise<T>,
-  delais?: { readonly maxWait?: number; readonly timeout?: number },
 ): Promise<T> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.jardin_id', ${jardinId}, true)`;
     return travail(tx);
-  }, delais);
+  });
 }
 
 /**
