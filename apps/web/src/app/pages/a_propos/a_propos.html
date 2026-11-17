@@ -1,3 +1,12 @@
 <section class="page">
-  <h1>À propos</h1>
+  <div>
+    <h1>À propos</h1>
+    @if (jardin(); as j) {
+      <p class="a-propos__jardin">{{ j.nom }} · {{ j.ville }}</p>
+    } @else if (etat() === 'erreur') {
+      <p class="a-propos__erreur" role="alert">Le serveur ne répond pas pour le moment.</p>
+    } @else {
+      <p class="a-propos__chargement">Chargement du jardin…</p>
+    }
+  </div>
 </section>

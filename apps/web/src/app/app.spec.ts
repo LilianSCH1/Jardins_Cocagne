@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -26,7 +28,11 @@ describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes, withComponentInputBinding())],
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     }).compileComponents();
   });
 
@@ -138,10 +144,60 @@ describe('App', () => {
   });
 });
 
+describe('À propos', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+  });
+
+  it("affiche le jardin renvoyé par l'API", async () => {
+    const harnais = await RouterTestingHarness.create();
+    await harnais.navigateByUrl('/a_propos');
+
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/jardins/thaon')
+      .flush({
+        donnees: {
+          slug: 'thaon',
+          nom: 'Jardin de Cocagne de Thaon-les-Vosges',
+          ville: 'Thaon-les-Vosges',
+          codePostal: '88150',
+          position: null,
+        },
+      });
+    harnais.detectChanges();
+
+    expect(harnais.routeNativeElement?.textContent).toContain(
+      'Jardin de Cocagne de Thaon-les-Vosges · Thaon-les-Vosges',
+    );
+  });
+
+  it("prévient quand l'API ne répond pas", async () => {
+    const harnais = await RouterTestingHarness.create();
+    await harnais.navigateByUrl('/a_propos');
+
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/jardins/thaon')
+      .flush(null, { status: 503, statusText: 'Service Unavailable' });
+    harnais.detectChanges();
+
+    expect(harnais.routeNativeElement?.textContent).toContain('Le serveur ne répond pas');
+  });
+});
+
 describe('roleGuard', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      providers: [provideRouter(routes, withComponentInputBinding())],
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     }).compileComponents();
   });
 
