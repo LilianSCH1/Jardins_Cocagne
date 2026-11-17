@@ -1,4 +1,4 @@
-import { Route, Routes } from '@angular/router';
+import { type Route, type Routes } from '@angular/router';
 
 import { rolesAutorises } from './core/navigation';
 import { roleGuard } from './core/role.guard';

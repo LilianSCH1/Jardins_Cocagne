@@ -1,10 +1,10 @@
 import {
-  AfterViewInit,
+  type AfterViewInit,
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
+  type ElementRef,
   NgZone,
-  OnDestroy,
+  type OnDestroy,
   inject,
   viewChild,
 } from '@angular/core';

@@ -1,15 +1,22 @@
 {
   "name": "jardins-cocagne",
   "version": "0.0.0",
+  "private": true,
+  "description": "Plateforme de gestion des Jardins de Cocagne (monorepo)",
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "packages/shared"
+  ],
   "scripts": {
-    "ng": "ng",
-    "start": "ng serve",
-    "build": "ng build",
-    "watch": "ng build --watch --configuration development",
-    "test": "ng test",
-    "test:ci": "ng test --watch=false",
+    "start": "npm run start --workspace @cocagne/web",
+    "dev:api": "npm run dev --workspace @cocagne/api",
+    "build": "npm run build --workspace @cocagne/shared && npm run build --workspace @cocagne/api && npm run build --workspace @cocagne/web",
+    "test": "npm run test:ci --workspaces --if-present",
+    "test:ci": "npm run test:ci --workspaces --if-present",
+    "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check .github docs README.md package.json docker-compose.yml .devcontainer/devcontainer.json"
+    "format:check": "prettier --check .github docs README.md package.json docker-compose.yml eslint.config.js .devcontainer/devcontainer.json apps/api packages/shared"
   },
   "engines": {
     "node": ">=24.0.0 <25",
@@ -27,27 +34,13 @@
       }
     ]
   },
-  "private": true,
   "packageManager": "npm@11.8.0",
-  "dependencies": {
-    "@angular/cdk": "~21.2.14",
-    "@angular/common": "^21.1.0",
-    "@angular/compiler": "^21.1.0",
-    "@angular/core": "^21.1.0",
-    "@angular/forms": "^21.1.0",
-    "@angular/material": "~21.2.14",
-    "@angular/platform-browser": "^21.1.0",
-    "@angular/router": "^21.1.0",
-    "rxjs": "~7.8.0",
-    "tslib": "^2.3.0"
-  },
   "devDependencies": {
-    "@angular/build": "^21.1.4",
-    "@angular/cli": "^21.1.4",
-    "@angular/compiler-cli": "^21.1.0",
-    "jsdom": "^27.1.0",
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0",
     "prettier": "3.10.1",
-    "typescript": "~5.9.2",
-    "vitest": "^4.0.8"
-  }
+    "typescript-eslint": "^8.73.0"
+  },
+  "type": "module"
 }
