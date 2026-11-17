@@ -3,6 +3,7 @@ import { pino } from 'pino';
 
 import { creerApp } from './app.js';
 import { lireConfig } from './config.js';
+import { verifierCompteBase } from './contexte.js';
 
 const config = lireConfig();
 const journal = pino({
@@ -12,6 +13,7 @@ const journal = pino({
 
 const prisma = new PrismaClient({ datasourceUrl: config.DATABASE_URL });
 await prisma.$connect();
+await verifierCompteBase(prisma);
 
 const serveur = creerApp({
   prisma,

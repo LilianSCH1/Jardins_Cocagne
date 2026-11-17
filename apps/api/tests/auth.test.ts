@@ -53,16 +53,15 @@ describe('Connexion', () => {
   it('refuse un mauvais mot de passe avec un message neutre', async () => {
     const reponse = await connexion('direction@thaon.test', 'faux').expect(401);
 
-    expect(reponse.body.erreur).toEqual({
-      code: 'identifiants_invalides',
-      message: 'Adresse e-mail ou mot de passe incorrect.',
-    });
+    expect(reponse.body.erreur.code).toBe('identifiants_invalides');
+    expect(reponse.body.erreur.message).toMatch(/^Adresse e-mail ou mot de passe incorrect\./);
   });
 
   it('répond de la même façon pour une adresse inconnue', async () => {
-    const reponse = await connexion('inconnu@thaon.test').expect(401);
+    const connu = await connexion('direction@thaon.test', 'faux').expect(401);
+    const inconnu = await connexion('inconnu@thaon.test').expect(401);
 
-    expect(reponse.body.erreur.code).toBe('identifiants_invalides');
+    expect(inconnu.body).toEqual(connu.body);
   });
 
   it('valide le corps de la requête avec Zod', async () => {
@@ -79,10 +78,16 @@ describe('Connexion', () => {
     for (let i = 1; i < ECHECS_AVANT_VERROU; i++) {
       await connexion('salarie@thaon.test', 'faux').expect(401);
     }
-    const verrou = await connexion('salarie@thaon.test', 'faux').expect(423);
-    expect(verrou.body.erreur.code).toBe('compte_verrouille');
+    await connexion('salarie@thaon.test', 'faux').expect(401);
+    const compte = await admin.utilisateur.findFirstOrThrow({
+      where: { email: 'salarie@thaon.test' },
+    });
+    expect(compte.verrouilleJusqua!.getTime()).toBeGreaterThan(Date.now());
 
-    await connexion('salarie@thaon.test').expect(423);
+    // Bloqué : même le bon mot de passe est refusé, sans dire pourquoi.
+    const bloque = await connexion('salarie@thaon.test').expect(401);
+    const inconnu = await connexion('inconnu@thaon.test').expect(401);
+    expect(bloque.body).toEqual(inconnu.body);
     // Les autres comptes ne sont pas touchés.
     await connexion('direction@thaon.test').expect(200);
   });
@@ -171,5 +176,18 @@ describe('Rôles', () => {
       .set('Cookie', cookie)
       .expect(403);
     expect(reponse.body.erreur.code).toBe('interdit');
+  });
+});
+
+describe('Verrouillage concurrent', () => {
+  it('compte chaque échec, même envoyés en même temps', async () => {
+    await Promise.all(
+      Array.from({ length: ECHECS_AVANT_VERROU }, () => connexion('benevole@thaon.test', 'faux')),
+    );
+
+    const compte = await admin.utilisateur.findFirstOrThrow({
+      where: { email: 'benevole@thaon.test' },
+    });
+    expect(compte.verrouilleJusqua).not.toBeNull();
   });
 });

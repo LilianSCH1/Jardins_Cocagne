@@ -41,6 +41,22 @@ export function dansJardin<T>(
   });
 }
 
+/**
+ * Refuse de démarrer si le compte de connexion échappe à RLS (superutilisateur ou
+ * BYPASSRLS) : l'isolation des jardins ne tiendrait plus qu'aux filtres du code.
+ */
+export async function verifierCompteBase(prisma: PrismaClient): Promise<void> {
+  const [compte] = await prisma.$queryRaw<
+    { rolname: string; rolsuper: boolean; rolbypassrls: boolean }[]
+  >`SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`;
+  if (!compte || compte.rolsuper || compte.rolbypassrls) {
+    throw new Error(
+      `Le compte « ${compte?.rolname ?? '?'} » échappe à l'isolation des jardins (RLS). ` +
+        "Connectez l'API avec cocagne_api (voir apps/api/.env.example).",
+    );
+  }
+}
+
 /** Jardin de la requête ; lève une erreur 500 si `resoudreJardin` n'a pas été monté. */
 export function jardinDe(req: { jardin?: JardinRequete }): JardinRequete {
   if (!req.jardin) throw new Error('resoudreJardin doit précéder cette route.');

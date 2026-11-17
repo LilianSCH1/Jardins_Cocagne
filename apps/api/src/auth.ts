@@ -41,14 +41,23 @@ let leurre: Promise<string> | undefined;
 
 type Tentative =
   | { readonly issue: 'reussie'; readonly utilisateur: UtilisateurConnecte; readonly jeton: string }
-  | { readonly issue: 'refusee' }
-  | { readonly issue: 'verrouillee'; readonly minutes: number };
+  | { readonly issue: 'refusee' };
+
+/** Même réponse pour une adresse inconnue, un mauvais mot de passe ou un compte bloqué. */
+const MESSAGE_REFUS = `Adresse e-mail ou mot de passe incorrect. Après ${ECHECS_AVANT_VERROU} essais, le compte est bloqué ${DUREE_VERROU_MS / 60_000} minutes.`;
+
+/** Compare au leurre : même durée qu'une vraie vérification, résultat ignoré. */
+async function verifierLeurre(motDePasse: string): Promise<void> {
+  leurre ??= hacherMotDePasse(randomBytes(16).toString('hex'));
+  await argon2.verify(await leurre, motDePasse);
+}
 
 /**
  * Connexion, session et contrôle des rôles.
  *
  * Après 5 échecs consécutifs, le compte est verrouillé 15 minutes ; un limiteur par
- * adresse IP freine en plus les essais répartis sur plusieurs comptes.
+ * adresse IP freine en plus les essais répartis sur plusieurs comptes. Pour ne pas
+ * révéler quelles adresses ont un compte, un refus ne dit jamais pourquoi.
  */
 export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
   const routeur = Router();
@@ -77,33 +86,28 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
       const compte = await tx.utilisateur.findUnique({
         where: { jardinId_email: { jardinId: jardin.id, email } },
       });
-      if (!compte) {
-        leurre ??= hacherMotDePasse(randomBytes(16).toString('hex'));
-        await argon2.verify(await leurre, motDePasse);
+      if (!compte || (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant)) {
+        await verifierLeurre(motDePasse);
         return { issue: 'refusee' };
-      }
-      if (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant) {
-        return {
-          issue: 'verrouillee',
-          minutes: minutesRestantes(compte.verrouilleJusqua, maintenant),
-        };
       }
 
       if (!(await argon2.verify(compte.motDePasse, motDePasse))) {
-        const echecs = compte.echecsConnexion + 1;
-        const verrou = echecs >= ECHECS_AVANT_VERROU;
-        await tx.utilisateur.update({
+        // Incrément atomique : des essais simultanés ne peuvent pas se perdre.
+        const { echecsConnexion } = await tx.utilisateur.update({
           where: { id: compte.id },
-          data: verrou
-            ? {
-                echecsConnexion: 0,
-                verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
-              }
-            : { echecsConnexion: echecs },
+          data: { echecsConnexion: { increment: 1 } },
+          select: { echecsConnexion: true },
         });
-        return verrou
-          ? { issue: 'verrouillee', minutes: DUREE_VERROU_MS / 60_000 }
-          : { issue: 'refusee' };
+        if (echecsConnexion >= ECHECS_AVANT_VERROU) {
+          await tx.utilisateur.update({
+            where: { id: compte.id },
+            data: {
+              echecsConnexion: 0,
+              verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
+            },
+          });
+        }
+        return { issue: 'refusee' };
       }
 
       await tx.utilisateur.update({
@@ -135,18 +139,7 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
 
     // Les échecs sont enregistrés avant de répondre en erreur : la transaction est validée.
     if (tentative.issue === 'refusee') {
-      throw new ErreurApi(
-        401,
-        'identifiants_invalides',
-        'Adresse e-mail ou mot de passe incorrect.',
-      );
-    }
-    if (tentative.issue === 'verrouillee') {
-      throw new ErreurApi(
-        423,
-        'compte_verrouille',
-        `Trop d'essais infructueux : le compte est bloqué ${tentative.minutes} minutes.`,
-      );
+      throw new ErreurApi(401, 'identifiants_invalides', MESSAGE_REFUS);
     }
 
     res.cookie(NOM_COOKIE, tentative.jeton, {
@@ -168,8 +161,9 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
   routeur.post('/deconnexion', async (req, res) => {
     const jeton = lireCookie(req, NOM_COOKIE);
     if (jeton) {
-      await dansJardin(prisma, jardinDe(req).id, (tx) =>
-        tx.session.deleteMany({ where: { empreinte: empreinte(jeton) } }),
+      const { id: jardinId } = jardinDe(req);
+      await dansJardin(prisma, jardinId, (tx) =>
+        tx.session.deleteMany({ where: { jardinId, empreinte: empreinte(jeton) } }),
       );
     }
     effacerCookie(res, options);
@@ -193,7 +187,7 @@ export function authentifier(prisma: PrismaClient): RequestHandler {
     const jardin = jardinDe(req);
     const session = await dansJardin(prisma, jardin.id, (tx) =>
       tx.session.findFirst({
-        where: { empreinte: empreinte(jeton), expireLe: { gt: new Date() } },
+        where: { jardinId: jardin.id, empreinte: empreinte(jeton), expireLe: { gt: new Date() } },
         include: { utilisateur: true },
       }),
     );
@@ -239,8 +233,4 @@ function effacerCookie(res: Response, options: OptionsAuth): void {
     sameSite: 'lax',
     path: '/api',
   });
-}
-
-function minutesRestantes(fin: Date, maintenant: Date): number {
-  return Math.max(1, Math.ceil((fin.getTime() - maintenant.getTime()) / 60_000));
 }

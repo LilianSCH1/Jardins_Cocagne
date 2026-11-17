@@ -2,7 +2,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { NOM_COOKIE } from '../src/auth.js';
-import { dansJardin } from '../src/contexte.js';
+import { dansJardin, verifierCompteBase } from '../src/contexte.js';
 import {
   MOT_DE_PASSE,
   admin,
@@ -135,5 +135,15 @@ describe('En base, avec le compte de l’API (RLS)', () => {
 
   it("n'autorise pas l'API à modifier la liste des jardins", async () => {
     await expect(prismaApi.jardin.deleteMany()).rejects.toThrow(/permission denied/i);
+  });
+});
+
+describe('Compte de connexion', () => {
+  it('accepte cocagne_api, soumis à RLS', async () => {
+    await expect(verifierCompteBase(prismaApi)).resolves.toBeUndefined();
+  });
+
+  it('refuse un compte qui échappe à RLS', async () => {
+    await expect(verifierCompteBase(admin)).rejects.toThrow(/échappe à l'isolation/);
   });
 });
