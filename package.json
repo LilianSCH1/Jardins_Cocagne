@@ -6,7 +6,14 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "test:ci": "ng test --watch=false",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .github docs README.md package.json docker-compose.yml .devcontainer/devcontainer.json"
+  },
+  "engines": {
+    "node": ">=24.0.0 <25",
+    "npm": ">=11.0.0"
   },
   "prettier": {
     "printWidth": 100,
@@ -39,6 +46,7 @@
     "@angular/cli": "^21.1.4",
     "@angular/compiler-cli": "^21.1.0",
     "jsdom": "^27.1.0",
+    "prettier": "3.10.1",
     "typescript": "~5.9.2",
     "vitest": "^4.0.8"
   }

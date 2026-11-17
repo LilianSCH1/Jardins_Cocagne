@@ -1,0 +1,55 @@
+name: CI
+
+run-name: '🧪 CI · ${{ github.ref_name }}'
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - 'feature/**'
+      - 'fix/**'
+      - 'hotfix/**'
+      - 'chore/**'
+  pull_request:
+  merge_group:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NG_CLI_ANALYTICS: 'false'
+
+jobs:
+  verify:
+    name: 🧪 Tests, build et audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: 📥 Récupérer le dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 🟢 Installer Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: 🔒 Auditer les dépendances de production
+        run: npm audit --omit=dev --audit-level=high
+      - name: 📦 Installer les dépendances
+        run: npm ci --no-audit --no-fund
+      - name: 🎨 Vérifier le formatage de l'infrastructure
+        run: npm run format:check
+      - name: 🧪 Lancer les tests
+        run: npm run test:ci
+      - name: 🏗️ Compiler l'application
+        run: npm run build
