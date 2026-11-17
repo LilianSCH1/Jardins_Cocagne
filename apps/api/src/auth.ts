@@ -82,60 +82,74 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
     const jardin = jardinDe(req);
     const maintenant = new Date();
 
-    const tentative = await dansJardin(prisma, jardin.id, async (tx): Promise<Tentative> => {
-      const compte = await tx.utilisateur.findUnique({
-        where: { jardinId_email: { jardinId: jardin.id, email } },
-      });
-      if (!compte || (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant)) {
-        await verifierLeurre(motDePasse);
-        return { issue: 'refusee' };
-      }
-
-      if (!(await argon2.verify(compte.motDePasse, motDePasse))) {
-        // Incrément atomique : des essais simultanés ne peuvent pas se perdre.
-        const { echecsConnexion } = await tx.utilisateur.update({
-          where: { id: compte.id },
-          data: { echecsConnexion: { increment: 1 } },
-          select: { echecsConnexion: true },
+    const tentative = await dansJardin(
+      prisma,
+      jardin.id,
+      async (tx): Promise<Tentative> => {
+        // Verrou de ligne jusqu'à la fin de la transaction : les essais sur un même
+        // compte passent l'un après l'autre, chacun voit le compteur et le blocage
+        // laissés par le précédent.
+        await tx.$executeRaw`
+        SELECT 1 FROM utilisateurs
+        WHERE jardin_id = ${jardin.id}::uuid AND email = ${email}
+        FOR UPDATE`;
+        const compte = await tx.utilisateur.findUnique({
+          where: { jardinId_email: { jardinId: jardin.id, email } },
         });
-        if (echecsConnexion >= ECHECS_AVANT_VERROU) {
-          await tx.utilisateur.update({
-            where: { id: compte.id },
-            data: {
-              echecsConnexion: 0,
-              verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
-            },
-          });
+        if (!compte || (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant)) {
+          await verifierLeurre(motDePasse);
+          return { issue: 'refusee' };
         }
-        return { issue: 'refusee' };
-      }
 
-      await tx.utilisateur.update({
-        where: { id: compte.id },
-        data: { echecsConnexion: 0, verrouilleJusqua: null },
-      });
-      const jeton = randomBytes(32).toString('base64url');
-      await tx.session.create({
-        data: {
-          jardinId: jardin.id,
-          utilisateurId: compte.id,
-          empreinte: empreinte(jeton),
-          expireLe: new Date(maintenant.getTime() + DUREE_SESSION_MS),
-        },
-      });
-      return {
-        issue: 'reussie',
-        jeton,
-        utilisateur: {
-          id: compte.id,
-          email: compte.email,
-          nom: compte.nom,
-          prenom: compte.prenom,
-          role: compte.role,
-          jardin: { slug: jardin.slug, nom: jardin.nom },
-        },
-      };
-    });
+        if (!(await argon2.verify(compte.motDePasse, motDePasse))) {
+          // Incrément atomique : des essais simultanés ne peuvent pas se perdre.
+          const { echecsConnexion } = await tx.utilisateur.update({
+            where: { id: compte.id },
+            data: { echecsConnexion: { increment: 1 } },
+            select: { echecsConnexion: true },
+          });
+          if (echecsConnexion >= ECHECS_AVANT_VERROU) {
+            await tx.utilisateur.update({
+              where: { id: compte.id },
+              data: {
+                echecsConnexion: 0,
+                verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
+              },
+            });
+          }
+          return { issue: 'refusee' };
+        }
+
+        await tx.utilisateur.update({
+          where: { id: compte.id },
+          data: { echecsConnexion: 0, verrouilleJusqua: null },
+        });
+        const jeton = randomBytes(32).toString('base64url');
+        await tx.session.create({
+          data: {
+            jardinId: jardin.id,
+            utilisateurId: compte.id,
+            empreinte: empreinte(jeton),
+            expireLe: new Date(maintenant.getTime() + DUREE_SESSION_MS),
+          },
+        });
+        return {
+          issue: 'reussie',
+          jeton,
+          utilisateur: {
+            id: compte.id,
+            email: compte.email,
+            nom: compte.nom,
+            prenom: compte.prenom,
+            role: compte.role,
+            jardin: { slug: jardin.slug, nom: jardin.nom },
+          },
+        };
+      },
+      // Les essais sur un même compte attendent leur tour (verrou ci-dessus) : chacun
+      // dure le temps d'un hachage argon2, on leur laisse donc de la marge.
+      { maxWait: 10_000, timeout: 15_000 },
+    );
 
     // Les échecs sont enregistrés avant de répondre en erreur : la transaction est validée.
     if (tentative.issue === 'refusee') {

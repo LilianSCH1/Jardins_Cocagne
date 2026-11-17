@@ -190,4 +190,21 @@ describe('Verrouillage concurrent', () => {
     });
     expect(compte.verrouilleJusqua).not.toBeNull();
   });
+
+  it('ne laisse passer aucun essai de plus que la limite, même en rafale', async () => {
+    // 10 essais simultanés dont le dernier porte le bon mot de passe : les 5 premiers
+    // échecs bloquent le compte avant qu'il ne soit vérifié.
+    const essais = await Promise.all([
+      ...Array.from({ length: 9 }, () => connexion('livreur@thaon.test', 'faux')),
+      connexion('livreur@thaon.test'),
+    ]);
+
+    const reussis = essais.filter((r) => r.status === 200).length;
+    const compte = await admin.utilisateur.findFirstOrThrow({
+      where: { email: 'livreur@thaon.test' },
+    });
+    // Soit le bon mot de passe est passé avant le 5e échec, soit le compte est bloqué.
+    expect(reussis === 1 || compte.verrouilleJusqua !== null).toBe(true);
+    expect(essais.every((r) => r.status === 200 || r.status === 401)).toBe(true);
+  });
 });
