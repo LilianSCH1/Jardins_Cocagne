@@ -1,0 +1,43 @@
+name: Maintenance
+
+run-name: '🧰 Maintenance hebdomadaire'
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maintenance
+  cancel-in-progress: true
+
+env:
+  NG_CLI_ANALYTICS: 'false'
+
+jobs:
+  dependencies:
+    name: 🔎 Audit des dépendances
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: 📥 Récupérer le dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 🟢 Installer Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: 🔒 Auditer les dépendances de production
+        run: npm audit --omit=dev --audit-level=high
+      - name: 🧪 Auditer toutes les dépendances
+        continue-on-error: true
+        run: npm audit --audit-level=high
+      - name: 📈 Lister les dépendances obsolètes
+        continue-on-error: true
+        run: npm outdated
