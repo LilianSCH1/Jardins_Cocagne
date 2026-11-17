@@ -1,0 +1,27 @@
+// Schéma de la base des Jardins de Cocagne.
+
+generator client {
+  provider      = "prisma-client-js"
+  // « native » pour le poste de développement, musl pour l'image Docker Alpine.
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Un jardin du réseau. Chaque donnée métier portera l'identifiant de son jardin.
+model Jardin {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// Sous-domaine : « thaon » pour thaon.cocagne.fr.
+  slug       String   @unique @db.VarChar(40)
+  nom        String   @db.VarChar(120)
+  codePostal String   @map("code_postal") @db.Char(5)
+  ville      String   @db.VarChar(120)
+  latitude   Float?
+  longitude  Float?
+  creeLe     DateTime @default(now()) @map("cree_le") @db.Timestamptz(3)
+
+  @@map("jardins")
+}
