@@ -6,12 +6,29 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { App } from './app';
 import { routes } from './app.routes';
-import { SessionService, type Role } from './core/session';
+import { SessionService, type Role, type Utilisateur } from './core/session';
 import { Placeholder } from './pages/placeholder';
 
-async function afficher(role: Role, url?: string): Promise<HTMLElement> {
+function utilisateur(role: Exclude<Role, 'visiteur'>): Utilisateur {
+  return {
+    id: `id-${role}`,
+    email: `${role}@thaon.test`,
+    nom: 'Test',
+    prenom: role === 'adherent' ? 'Claire' : role === 'direction' ? 'Marie' : 'Camille',
+    role,
+    jardin: { slug: 'thaon', nom: 'Jardin de Cocagne de Thaon-les-Vosges' },
+  };
+}
+
+/** Ouvre une session sans passer par l'API. */
+function ouvrir(role: Role): SessionService {
   const session = TestBed.inject(SessionService);
-  session.definirRole(role);
+  session.ouvrir(role === 'visiteur' ? null : utilisateur(role));
+  return session;
+}
+
+async function afficher(role: Role, url?: string): Promise<HTMLElement> {
+  const session = ouvrir(role);
   await TestBed.inject(Router).navigateByUrl(url ?? session.accueil());
   const fixture = TestBed.createComponent(App);
   await fixture.whenStable();
@@ -44,22 +61,29 @@ describe('App', () => {
     const vue = await afficher('visiteur');
 
     expect(vue.querySelector('.navbar__marque')?.textContent).toContain('Jardins de Cocagne');
-    expect(vue.querySelector('.navbar__connexion')?.textContent).toContain('Se connecter');
+    const connexion = vue.querySelector<HTMLAnchorElement>('a.navbar__connexion');
+    expect(connexion?.textContent).toContain('Se connecter');
+    expect(connexion?.getAttribute('href')).toBe('/connexion');
   });
 
-  it.each<Role>(['adherent', 'livreur', 'benevole', 'salarie', 'direction', 'reseau', 'partenaire'])(
-    'affiche la même navbar et le compte au rôle %s',
-    async (role) => {
-      const vue = await afficher(role);
+  it.each<Role>([
+    'adherent',
+    'livreur',
+    'benevole',
+    'salarie',
+    'direction',
+    'reseau',
+    'partenaire',
+  ])('affiche la même navbar et le compte au rôle %s', async (role) => {
+    const vue = await afficher(role);
 
-      expect(vue.querySelector('app-navbar .navbar')).not.toBeNull();
-      expect(vue.querySelector('app-navbar app-garden-background')).not.toBeNull();
-      expect(vue.querySelector('.navbar__marque')?.textContent).toContain('Jardins de Cocagne');
-      expect(vue.querySelector('.navbar__compte-nom')?.textContent).toContain(
-        TestBed.inject(SessionService).etiquette(),
-      );
-    },
-  );
+    expect(vue.querySelector('app-navbar .navbar')).not.toBeNull();
+    expect(vue.querySelector('app-navbar app-garden-background')).not.toBeNull();
+    expect(vue.querySelector('.navbar__marque')?.textContent).toContain('Jardins de Cocagne');
+    expect(vue.querySelector('.navbar__compte-nom')?.textContent).toContain(
+      TestBed.inject(SessionService).etiquette(),
+    );
+  });
 
   it('affiche le titre de section du rôle', async () => {
     const titre = (vue: HTMLElement) => vue.querySelector('.navbar__section')?.textContent?.trim();
@@ -81,7 +105,7 @@ describe('App', () => {
   });
 
   it('ouvre le panneau de navigation mobile', async () => {
-    TestBed.inject(SessionService).definirRole('visiteur');
+    ouvrir('visiteur');
     await TestBed.inject(Router).navigateByUrl('/a_propos');
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
@@ -112,7 +136,7 @@ describe('App', () => {
     ]);
   });
 
-  it('montre à la direction les huit écrans de la maquette, dans l\'ordre', async () => {
+  it("montre à la direction les huit écrans de la maquette, dans l'ordre", async () => {
     expect(libelles(await afficher('direction'))).toEqual([
       'Accueil',
       'Adhérents',
@@ -202,7 +226,7 @@ describe('roleGuard', () => {
   });
 
   it("renvoie un visiteur vers son écran d'accueil", async () => {
-    TestBed.inject(SessionService).definirRole('visiteur');
+    ouvrir('visiteur');
     const harnais = await RouterTestingHarness.create();
 
     await harnais.navigateByUrl('/gestion/reglages');
@@ -211,7 +235,7 @@ describe('roleGuard', () => {
   });
 
   it('laisse la direction ouvrir les réglages, avec le titre de la route', async () => {
-    TestBed.inject(SessionService).definirRole('direction');
+    ouvrir('direction');
     const harnais = await RouterTestingHarness.create();
 
     await harnais.navigateByUrl('/gestion/reglages', Placeholder);
@@ -221,11 +245,77 @@ describe('roleGuard', () => {
   });
 
   it('refuse les factures à un bénévole', async () => {
-    TestBed.inject(SessionService).definirRole('benevole');
+    ouvrir('benevole');
     const harnais = await RouterTestingHarness.create();
 
     await harnais.navigateByUrl('/factures');
 
     expect(TestBed.inject(Router).url).toBe('/gestion');
+  });
+});
+
+describe('Connexion', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+  });
+
+  async function remplir(email: string, motDePasse: string) {
+    const harnais = await RouterTestingHarness.create();
+    await harnais.navigateByUrl('/connexion');
+    const vue = harnais.routeNativeElement!;
+    const champ = (selecteur: string) => vue.querySelector<HTMLInputElement>(selecteur)!;
+    champ('input[type="email"]').value = email;
+    champ('input[type="email"]').dispatchEvent(new Event('input'));
+    champ('input[autocomplete="current-password"]').value = motDePasse;
+    champ('input[autocomplete="current-password"]').dispatchEvent(new Event('input'));
+    vue.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    return harnais;
+  }
+
+  it("ouvre la session renvoyée par l'API et mène à l'accueil du rôle", async () => {
+    const harnais = await remplir('direction@thaon.test', 'secret');
+
+    const requete = TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/connexion');
+    expect(requete.request.body).toEqual({ email: 'direction@thaon.test', motDePasse: 'secret' });
+    requete.flush({ donnees: utilisateur('direction') });
+    await harnais.fixture.whenStable();
+
+    expect(TestBed.inject(SessionService).role()).toBe('direction');
+    expect(TestBed.inject(Router).url).toBe('/gestion');
+  });
+
+  it("affiche le message d'erreur de l'API", async () => {
+    const harnais = await remplir('direction@thaon.test', 'faux');
+
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/auth/connexion')
+      .flush(
+        {
+          erreur: {
+            code: 'identifiants_invalides',
+            message: 'Adresse e-mail ou mot de passe incorrect.',
+          },
+        },
+        { status: 401, statusText: 'Unauthorized' },
+      );
+    await harnais.fixture.whenStable();
+    harnais.detectChanges();
+
+    expect(harnais.routeNativeElement?.querySelector('[role="alert"]')?.textContent).toContain(
+      'Adresse e-mail ou mot de passe incorrect.',
+    );
+    expect(TestBed.inject(SessionService).estConnecte()).toBe(false);
+  });
+
+  it("n'appelle pas l'API si le formulaire est incomplet", async () => {
+    await remplir('', '');
+
+    TestBed.inject(HttpTestingController).expectNone('/api/v1/auth/connexion');
   });
 });

@@ -1,0 +1,51 @@
+<section class="connexion">
+  <form class="connexion__carte" [formGroup]="formulaire" (ngSubmit)="envoyer()" novalidate>
+    <h1>Se connecter</h1>
+    <p class="connexion__intro">Équipe du jardin, livreurs et adhérents.</p>
+
+    @if (erreur(); as message) {
+      <p class="connexion__erreur" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ message }}</span>
+      </p>
+    }
+
+    <mat-form-field appearance="outline">
+      <mat-label>Adresse e-mail</mat-label>
+      <input matInput type="email" formControlName="email" autocomplete="username" required />
+      @if (formulaire.controls.email.hasError('required')) {
+        <mat-error>L'adresse e-mail est obligatoire.</mat-error>
+      } @else if (formulaire.controls.email.hasError('email')) {
+        <mat-error>L'adresse e-mail n'est pas valide.</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Mot de passe</mat-label>
+      <input
+        matInput
+        [type]="masque() ? 'password' : 'text'"
+        formControlName="motDePasse"
+        autocomplete="current-password"
+        required
+      />
+      <button
+        mat-icon-button
+        matSuffix
+        type="button"
+        (click)="masque.set(!masque())"
+        [attr.aria-label]="masque() ? 'Afficher le mot de passe' : 'Masquer le mot de passe'"
+        [attr.aria-pressed]="!masque()"
+      >
+        <mat-icon aria-hidden="true">{{ masque() ? 'visibility' : 'visibility_off' }}</mat-icon>
+      </button>
+      @if (formulaire.controls.motDePasse.hasError('required')) {
+        <mat-error>Le mot de passe est obligatoire.</mat-error>
+      }
+    </mat-form-field>
+
+    <button mat-flat-button type="submit" [disabled]="envoi()">
+      {{ envoi() ? 'Connexion…' : 'Se connecter' }}
+    </button>
+  </form>
+</section>

@@ -280,7 +280,12 @@
 }
 
 .navbar__connexion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   width: 100%;
+  text-decoration: none;
   height: 2.55rem;
   border: 1px solid var(--bordure);
   border-radius: 0.75rem;

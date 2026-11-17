@@ -9,6 +9,7 @@ import { MatIconRegistry } from '@angular/material/icon';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 
 import { routes } from './app.routes';
+import { SessionService } from './core/session';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -22,5 +23,7 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => {
       inject(MatIconRegistry).setDefaultFontSetClass('material-symbols-outlined');
     }),
+    /** Session lue avant le premier écran, pour que les gardes connaissent le rôle. */
+    provideAppInitializer(() => inject(SessionService).charger()),
   ],
 };

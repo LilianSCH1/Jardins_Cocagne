@@ -1,0 +1,57 @@
+.connexion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 24px 16px;
+  box-sizing: border-box;
+}
+
+.connexion__carte {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  max-width: 380px;
+  padding: 2rem 1.75rem 1.75rem;
+  border: 1px solid var(--bordure);
+  border-radius: 1rem;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(29 59 42 / 8%);
+
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+
+  button[type='submit'] {
+    height: 2.75rem;
+    margin-top: 0.5rem;
+  }
+}
+
+.connexion__intro {
+  margin: 0 0 1rem;
+  color: var(--texte-doux);
+  font-size: 0.9rem;
+}
+
+.connexion__erreur {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem;
+  border-radius: 0.6rem;
+  background: #fbeae5;
+  color: #8a2f1c;
+  font-size: 0.875rem;
+
+  mat-icon {
+    flex: none;
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+  }
+}

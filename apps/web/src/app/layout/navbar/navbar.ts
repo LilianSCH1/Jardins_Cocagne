@@ -7,7 +7,7 @@ import { filter } from 'rxjs';
 
 import { menuDe } from '../../core/navigation';
 import { GardenBackground } from './garden-background/garden-background';
-import { SessionService, type Role } from '../../core/session';
+import { SessionService } from '../../core/session';
 
 /**
  * Menu vertical de l'application, le même pour tous les rôles.
@@ -56,22 +56,10 @@ export class Navbar {
     this.ouvert.set(false);
   }
 
-  protected seConnecter(): void {
-    this.session.definirRole('adherent');
+  protected async seDeconnecter(): Promise<void> {
     this.fermer();
-    void this.routeur.navigateByUrl(this.session.accueil());
-  }
-
-  protected seDeconnecter(): void {
-    this.session.definirRole('visiteur');
-    this.fermer();
-    void this.routeur.navigateByUrl(this.session.accueil());
-  }
-
-  protected choisirRole(role: Role): void {
-    this.session.definirRole(role);
-    this.fermer();
-    void this.routeur.navigateByUrl(this.session.accueil());
+    await this.session.deconnecter();
+    await this.routeur.navigateByUrl(this.session.accueil());
   }
 
   protected estMobile(): boolean {

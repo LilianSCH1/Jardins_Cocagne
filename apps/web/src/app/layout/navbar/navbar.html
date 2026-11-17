@@ -53,12 +53,7 @@
       </span>
     </a>
 
-    <button
-      type="button"
-      class="navbar__fermer"
-      (click)="fermer()"
-      aria-label="Fermer le menu"
-    >
+    <button type="button" class="navbar__fermer" (click)="fermer()" aria-label="Fermer le menu">
       <mat-icon aria-hidden="true">close</mat-icon>
     </button>
   </div>
@@ -92,14 +87,7 @@
 
   <div class="navbar__pied">
     @if (estVisiteur()) {
-      <button
-        type="button"
-        class="navbar__connexion"
-        [matMenuTriggerFor]="compte"
-        aria-haspopup="menu"
-      >
-        Se connecter
-      </button>
+      <a class="navbar__connexion" routerLink="/connexion" (click)="fermer()">Se connecter</a>
     } @else {
       <button
         type="button"
@@ -120,16 +108,7 @@
 </aside>
 
 <mat-menu #compte="matMenu" class="navbar__compte-panneau">
-  @if (estVisiteur()) {
-    <div class="navbar__compte-entete">
-      <strong>Se connecter</strong>
-      <span>Prototype : choisissez un profil</span>
-    </div>
-    <button mat-menu-item (click)="seConnecter()">
-      <mat-icon aria-hidden="true">person</mat-icon>
-      <span>Espace adhérent</span>
-    </button>
-  } @else {
+  @if (!estVisiteur()) {
     <div class="navbar__compte-entete">
       <strong>{{ session.etiquette() }}</strong>
       <span>{{ session.jardin() }} · {{ menu().titre }}</span>
@@ -147,18 +126,6 @@
     <button mat-menu-item (click)="seDeconnecter()">
       <mat-icon aria-hidden="true">logout</mat-icon>
       <span>Se déconnecter</span>
-    </button>
-  }
-
-  <div class="navbar__compte-demo">Changer de rôle</div>
-  @for (role of session.roles; track role) {
-    <button
-      mat-menu-item
-      (click)="choisirRole(role)"
-      [disabled]="session.role() === role"
-    >
-      <mat-icon aria-hidden="true">{{ role === 'visiteur' ? 'public' : 'switch_account' }}</mat-icon>
-      <span>{{ session.etiquetteDe(role) }}</span>
     </button>
   }
 </mat-menu>

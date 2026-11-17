@@ -1,6 +1,14 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import type { Reponse, ReponseErreur, UtilisateurConnecte } from '@cocagne/shared';
+import { firstValueFrom } from 'rxjs';
 
-/** Rôles de la proposition technique, page 14, plus le visiteur non connecté. */
+/**
+ * Rôles de la proposition technique, page 14, plus le visiteur non connecté.
+ *
+ * Les cinq premiers après le visiteur sont ceux de l'API ; `reseau` et `partenaire`
+ * ont déjà leur menu mais pas encore de compte côté serveur.
+ */
 export type Role =
   | 'visiteur'
   | 'adherent'
@@ -11,34 +19,20 @@ export type Role =
   | 'reseau'
   | 'partenaire';
 
-/** Identité affichée dans l'en-tête pour un rôle. */
-export interface Identite {
-  /** Prénom de la personne simulée ; vide si le rôle n'est pas nommé dans la maquette. */
-  readonly nom: string;
-  /** Libellé du rôle, affiché entre parenthèses après le nom. */
-  readonly libelle: string;
+/** Personne connectée, vue par l'interface. */
+export interface Utilisateur extends Omit<UtilisateurConnecte, 'role'> {
+  readonly role: Exclude<Role, 'visiteur'>;
 }
 
-const ORDRE: readonly Role[] = [
-  'visiteur',
-  'adherent',
-  'livreur',
-  'benevole',
-  'salarie',
-  'direction',
-  'reseau',
-  'partenaire',
-];
-
-const IDENTITES: Readonly<Record<Role, Identite>> = {
-  visiteur: { nom: '', libelle: 'Visiteur' },
-  adherent: { nom: 'Claire', libelle: 'adhérente' },
-  livreur: { nom: '', libelle: 'Livreur' },
-  benevole: { nom: '', libelle: 'Bénévole' },
-  salarie: { nom: '', libelle: 'Salarié permanent' },
-  direction: { nom: 'Marie', libelle: 'direction' },
-  reseau: { nom: '', libelle: 'Réseau Cocagne' },
-  partenaire: { nom: '', libelle: 'Partenaire' },
+const LIBELLES: Readonly<Record<Role, string>> = {
+  visiteur: 'Visiteur',
+  adherent: 'adhérent',
+  livreur: 'livreur',
+  benevole: 'bénévole',
+  salarie: 'salarié',
+  direction: 'direction',
+  reseau: 'réseau Cocagne',
+  partenaire: 'partenaire',
 };
 
 const ACCUEILS: Readonly<Record<Role, string>> = {
@@ -52,43 +46,87 @@ const ACCUEILS: Readonly<Record<Role, string>> = {
   partenaire: '/api',
 };
 
+/** Résultat d'une tentative de connexion : rien en cas de succès, sinon le message à afficher. */
+export type ResultatConnexion = { readonly ok: true } | { readonly ok: false; readonly message: string };
+
 /**
- * Session du front office : rôle, jardin et identité affichée.
+ * Session de l'interface : la personne connectée, lue dans l'API.
  *
- * Le rôle est simulé en attendant l'authentification. L'en-tête et le menu ne lisent
- * que ce service : brancher l'API reviendra à remplacer `definirRole` par le rôle
- * renvoyé par le serveur, sans toucher à l'affichage.
+ * Le cookie de session est httpOnly : l'interface ne le voit jamais et demande à
+ * `/api/v1/auth/moi` qui est connecté. Le menu et les gardes ne lisent que ce
+ * service ; le contrôle qui fait foi reste celui de l'API.
  */
 @Injectable({ providedIn: 'root' })
 export class SessionService {
-  private readonly roleInterne = signal<Role>('visiteur');
+  private readonly http = inject(HttpClient);
+  private readonly utilisateurInterne = signal<Utilisateur | null>(null);
+
+  /** Personne connectée, ou `null` pour un visiteur. */
+  readonly utilisateur = this.utilisateurInterne.asReadonly();
 
   /** Rôle de la personne connectée. */
-  readonly role = this.roleInterne.asReadonly();
+  readonly role = computed<Role>(() => this.utilisateur()?.role ?? 'visiteur');
 
-  /** Rôles proposés par le sélecteur de simulation, dans l'ordre de la page 14. */
-  readonly roles = ORDRE;
-
-  /** Jardin consulté : un jardin correspond à une adresse (proposition, page 6). */
+  /** Ville du jardin consulté, affichée dans le menu. */
   readonly jardin = signal('Thaon');
 
-  /** Vrai dès qu'un rôle autre que visiteur est actif. */
-  readonly estConnecte = computed(() => this.role() !== 'visiteur');
+  /** Vrai dès qu'une personne est connectée. */
+  readonly estConnecte = computed(() => this.utilisateur() !== null);
 
-  /** Texte de l'en-tête pour le rôle actif, par exemple « Marie (direction) ». */
-  readonly etiquette = computed(() => this.etiquetteDe(this.role()));
+  /** Texte de l'en-tête, par exemple « Claire (adhérent) ». */
+  readonly etiquette = computed(() => {
+    const utilisateur = this.utilisateur();
+    return utilisateur ? `${utilisateur.prenom} (${LIBELLES[utilisateur.role]})` : LIBELLES.visiteur;
+  });
 
-  /** Écran d'accueil du rôle actif, ouvert après un changement de rôle. */
+  /** Écran d'accueil du rôle actif, ouvert après la connexion. */
   readonly accueil = computed(() => ACCUEILS[this.role()]);
 
-  /** Applique le rôle simulé. */
-  definirRole(role: Role): void {
-    this.roleInterne.set(role);
+  /** Lit la session ouverte, au démarrage de l'application. Ne lève jamais. */
+  async charger(): Promise<void> {
+    try {
+      const reponse = await firstValueFrom(
+        this.http.get<Reponse<Utilisateur>>('/api/v1/auth/moi'),
+      );
+      this.utilisateurInterne.set(reponse.donnees);
+    } catch {
+      this.utilisateurInterne.set(null);
+    }
   }
 
-  /** Texte d'en-tête d'un rôle donné, par exemple « Claire (adhérente) ». */
-  etiquetteDe(role: Role): string {
-    const { nom, libelle } = IDENTITES[role];
-    return nom ? `${nom} (${libelle})` : libelle;
+  async connecter(email: string, motDePasse: string): Promise<ResultatConnexion> {
+    try {
+      const reponse = await firstValueFrom(
+        this.http.post<Reponse<Utilisateur>>('/api/v1/auth/connexion', { email, motDePasse }),
+      );
+      this.utilisateurInterne.set(reponse.donnees);
+      return { ok: true };
+    } catch (erreur) {
+      return { ok: false, message: messageDe(erreur) };
+    }
   }
+
+  async deconnecter(): Promise<void> {
+    try {
+      await firstValueFrom(this.http.post('/api/v1/auth/deconnexion', null));
+    } finally {
+      this.utilisateurInterne.set(null);
+    }
+  }
+
+  /** Ouvre une session déjà vérifiée (tests, ou réponse de connexion). */
+  ouvrir(utilisateur: Utilisateur | null): void {
+    this.utilisateurInterne.set(utilisateur);
+  }
+}
+
+function messageDe(erreur: unknown): string {
+  if (erreur instanceof HttpErrorResponse) {
+    const corps = erreur.error as Partial<ReponseErreur> | null;
+    if (corps?.erreur?.message) return corps.erreur.message;
+    if (erreur.status === 0 || erreur.status >= 500) {
+      return 'Le serveur ne répond pas pour le moment. Réessayez dans quelques instants.';
+    }
+  }
+  return 'La connexion a échoué.';
 }
