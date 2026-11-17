@@ -34,19 +34,41 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
+  # Applique les migrations avec le compte propriétaire, crée le compte cocagne_api,
+  # puis s'arrête. L'API ne démarre qu'après sa réussite.
+  migrations:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    image: ghcr.io/liliansch1/jardins_cocagne-api:local
+    command: ['node', 'dist/outils/base.js']
+    environment:
+      DATABASE_URL_ADMIN: postgresql://${POSTGRES_USER:-cocagne}:${POSTGRES_PASSWORD}@base:5432/${POSTGRES_DB:-cocagne}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Définir APP_DB_PASSWORD dans .env}
+    depends_on:
+      base:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  api:
     image: ghcr.io/liliansch1/jardins_cocagne-api:local
     restart: unless-stopped
     environment:
       NODE_ENV: production
       PORT: 3000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-cocagne}:${POSTGRES_PASSWORD}@base:5432/${POSTGRES_DB:-cocagne}
+      # Compte soumis à l'isolation des jardins (RLS) ; l'API refuse un superutilisateur.
+      DATABASE_URL: postgresql://cocagne_api:${APP_DB_PASSWORD}@base:5432/${POSTGRES_DB:-cocagne}
+      # Sans sous-domaine en local, toutes les requêtes visent Thaon.
+      JARDIN_PAR_DEFAUT: ${JARDIN_PAR_DEFAUT:-thaon}
     depends_on:
-      base:
-        condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
     read_only: true
     tmpfs:
       - /tmp:mode=1777,size=64m

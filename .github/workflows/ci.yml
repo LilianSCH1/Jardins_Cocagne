@@ -48,8 +48,9 @@ jobs:
           --health-retries 10
     env:
       # Base jetable du job, inaccessible hors du runner.
-      DATABASE_URL: postgresql://cocagne:${{ github.run_id }}@localhost:5432/cocagne_test
+      DATABASE_URL_ADMIN: postgresql://cocagne:${{ github.run_id }}@localhost:5432/cocagne_test
       DATABASE_URL_TEST: postgresql://cocagne:${{ github.run_id }}@localhost:5432/cocagne_test
+      APP_DB_PASSWORD: ${{ github.run_id }}-api
     steps:
       - name: 📥 Récupérer le dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -69,6 +70,11 @@ jobs:
         run: npm run lint
       - name: 🎨 Vérifier le formatage de l'infrastructure
         run: npm run format:check
+      - name: 🐘 Appliquer les migrations sur une base vierge
+        run: npm run db:migrer --workspace @cocagne/api
+      - name: 🛡️ Tester l'isolation des jardins (RLS)
+        working-directory: apps/api
+        run: npx vitest run tests/isolation.test.ts
       - name: 🧪 Tests de l'API (PostgreSQL)
         run: npm run test:ci --workspace @cocagne/api
       - name: 🧪 Tests de l'interface

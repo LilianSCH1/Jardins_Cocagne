@@ -64,17 +64,21 @@ jobs:
             -e POSTGRES_DB=cocagne -e POSTGRES_USER=cocagne -e POSTGRES_PASSWORD=${{ github.run_id }} \
             postgres:18.1-alpine
           for _ in $(seq 1 30); do
-            docker exec base pg_isready -U cocagne -d cocagne && exit 0
+            docker exec base pg_isready -U cocagne -d cocagne && break
             sleep 1
           done
-          exit 1
+          docker run --rm --network cocagne-ci \
+            -e DATABASE_URL_ADMIN=postgresql://cocagne:${{ github.run_id }}@base:5432/cocagne \
+            -e APP_DB_PASSWORD=${{ github.run_id }}-api \
+            --read-only --tmpfs /tmp:mode=1777 --cap-drop ALL --security-opt no-new-privileges:true \
+            jardins-cocagne-api:ci node dist/outils/base.js
       - name: 🚀 Démarrer le conteneur
         run: |
           reseau=""
           env=""
           if [ "${{ matrix.app }}" = "api" ]; then
             reseau="--network cocagne-ci"
-            env="-e DATABASE_URL=postgresql://cocagne:${{ github.run_id }}@base:5432/cocagne"
+            env="-e DATABASE_URL=postgresql://cocagne_api:${{ github.run_id }}-api@base:5432/cocagne"
           fi
           docker run --detach --name app-ci $reseau $env \
             --publish ${{ matrix.port }}:${{ matrix.port }} \

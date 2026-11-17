@@ -34,5 +34,6 @@ USER node
 WORKDIR /app/apps/api
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/sante"]
-# Les migrations sont appliquées avant chaque démarrage.
-CMD ["sh", "-c", "/app/node_modules/.bin/prisma migrate deploy && exec node dist/serveur.js"]
+# Les migrations ne sont pas lancées ici : l'API n'a pas les droits du propriétaire.
+# Elles passent par la même image avec : node dist/outils/base.js (voir docker-compose.yml).
+CMD ["node", "dist/serveur.js"]
