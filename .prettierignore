@@ -6,3 +6,4 @@ out-tsc
 rendus
 package-lock.json
 *.pdf
+docs/assets
