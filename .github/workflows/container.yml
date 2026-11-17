@@ -1,14 +1,17 @@
 name: Container
 
-run-name: '🐳 Conteneur · ${{ github.ref_name }}'
+run-name: '🐳 Conteneurs · ${{ github.ref_name }}'
 
 on:
   pull_request:
     paths:
-      - Dockerfile
+      - apps/web/Dockerfile
+      - apps/web/nginx.conf
+      - apps/api/Dockerfile
+      - apps/api/prisma/**
       - .dockerignore
-      - docker/**
       - docker-compose.yml
+      - package-lock.json
       - .github/workflows/container.yml
       - .github/workflows/cd.yml
   workflow_dispatch:
@@ -22,9 +25,19 @@ concurrency:
 
 jobs:
   build:
-    name: 🐳 Valider l'image
+    name: 🐳 Valider l'image ${{ matrix.app }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: web
+            port: 8080
+            sante: /healthz
+          - app: api
+            port: 3000
+            sante: /api/sante
     steps:
       - name: 📥 Récupérer le dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -36,25 +49,47 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
-          file: ./Dockerfile
+          file: ./apps/${{ matrix.app }}/Dockerfile
           platforms: linux/amd64
           pull: true
           push: false
           load: true
-          tags: jardins-cocagne:ci
-          cache-from: type=gha,scope=container
+          tags: jardins-cocagne-${{ matrix.app }}:ci
+          cache-from: type=gha,scope=container-${{ matrix.app }}
+      - name: 🐘 Démarrer PostgreSQL pour l'API
+        if: matrix.app == 'api'
+        run: |
+          docker network create cocagne-ci
+          docker run --detach --name base --network cocagne-ci \
+            -e POSTGRES_DB=cocagne -e POSTGRES_USER=cocagne -e POSTGRES_PASSWORD=${{ github.run_id }} \
+            postgres:18.1-alpine
+          for _ in $(seq 1 30); do
+            docker exec base pg_isready -U cocagne -d cocagne && exit 0
+            sleep 1
+          done
+          exit 1
       - name: 🚀 Démarrer le conteneur
-        run: docker run --detach --name jardins-cocagne-ci --publish 8080:8080 --read-only --tmpfs /tmp:mode=1777 --cap-drop ALL --security-opt no-new-privileges:true jardins-cocagne:ci
+        run: |
+          reseau=""
+          env=""
+          if [ "${{ matrix.app }}" = "api" ]; then
+            reseau="--network cocagne-ci"
+            env="-e DATABASE_URL=postgresql://cocagne:${{ github.run_id }}@base:5432/cocagne"
+          fi
+          docker run --detach --name app-ci $reseau $env \
+            --publish ${{ matrix.port }}:${{ matrix.port }} \
+            --read-only --tmpfs /tmp:mode=1777 --cap-drop ALL --security-opt no-new-privileges:true \
+            jardins-cocagne-${{ matrix.app }}:ci
       - name: 🩺 Vérifier la santé du conteneur
         run: |
-          for _ in $(seq 1 30); do
-            if curl --fail --silent --show-error http://127.0.0.1:8080/healthz >/dev/null; then
+          for _ in $(seq 1 45); do
+            if curl --fail --silent --show-error http://127.0.0.1:${{ matrix.port }}${{ matrix.sante }} >/dev/null; then
               exit 0
             fi
             sleep 1
           done
-          docker logs jardins-cocagne-ci
+          docker logs app-ci
           exit 1
-      - name: 🧹 Arrêter le conteneur
+      - name: 🧹 Arrêter les conteneurs
         if: always()
-        run: docker rm --force jardins-cocagne-ci || true
+        run: docker rm --force app-ci base || true

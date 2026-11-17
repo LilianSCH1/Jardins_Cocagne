@@ -29,9 +29,27 @@ env:
 
 jobs:
   verify:
-    name: 🧪 Tests, build et audit
+    name: 🧪 Lint, tests, build et audit
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.1-alpine
+        env:
+          POSTGRES_DB: cocagne_test
+          POSTGRES_USER: cocagne
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cocagne -d cocagne_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # Base jetable du job, inaccessible hors du runner.
+      DATABASE_URL: postgresql://cocagne:${{ github.run_id }}@localhost:5432/cocagne_test
+      DATABASE_URL_TEST: postgresql://cocagne:${{ github.run_id }}@localhost:5432/cocagne_test
     steps:
       - name: 📥 Récupérer le dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -47,9 +65,13 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: 📦 Installer les dépendances
         run: npm ci --no-audit --no-fund
+      - name: 🔎 Lint
+        run: npm run lint
       - name: 🎨 Vérifier le formatage de l'infrastructure
         run: npm run format:check
-      - name: 🧪 Lancer les tests
-        run: npm run test:ci
-      - name: 🏗️ Compiler l'application
+      - name: 🧪 Tests de l'API (PostgreSQL)
+        run: npm run test:ci --workspace @cocagne/api
+      - name: 🧪 Tests de l'interface
+        run: npm run test:ci --workspace @cocagne/web
+      - name: 🏗️ Compiler le paquet partagé, l'API et l'interface
         run: npm run build

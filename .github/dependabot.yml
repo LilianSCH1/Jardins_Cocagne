@@ -54,7 +54,9 @@ updates:
           - minor
           - patch
   - package-ecosystem: docker
-    directory: /
+    directories:
+      - /apps/web
+      - /apps/api
     schedule:
       interval: weekly
       day: monday
