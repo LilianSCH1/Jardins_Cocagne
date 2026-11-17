@@ -1,35 +1,43 @@
 # Jardins_Cocagne
 
-Application Angular de gestion des Jardins de Cocagne.
+Plateforme de gestion des Jardins de Cocagne : une interface Angular, une API Express et
+une base PostgreSQL partagée par tous les jardins du réseau.
+
+## Structure du dépôt
+
+| Dossier           | Contenu                                                            |
+| ----------------- | ------------------------------------------------------------------ |
+| `apps/web`        | Interface Angular (gestion, espace adhérent, appli livreur)        |
+| `apps/api`        | API Express 5, Prisma et PostgreSQL                                |
+| `apps/optim`      | Service Python de composition des paniers (module optionnel)       |
+| `packages/shared` | Contrat d'API : types et schémas Zod partagés par l'API et l'écran |
 
 ## Lancer en local
 
 ```bash
 nvm use
 npm ci
-npm start
+cp .env.example .env                   # choisir POSTGRES_PASSWORD
+cp apps/api/.env.example apps/api/.env # reporter le mot de passe
+docker compose up -d base cache
+npm run prisma:deploy --workspace @cocagne/api
+npm run seed --workspace @cocagne/api
+npm run dev:api                        # API sur http://localhost:3000
+npm start                              # interface sur http://localhost:4200
 ```
 
-L'application est disponible sur `http://localhost:4200`. Le menu de compte permet de
-changer de rôle pour tester le front office, la gestion, l'application livreur et l'accès
-API. Le menu est le même pour tous les rôles : vertical, fixe et sur toute la hauteur de
-l'écran. Seuls ses liens et son pied de page changent selon le rôle.
+Tout l'environnement peut aussi tourner dans Docker : `docker compose up --build`, puis
+`http://localhost:8080`.
 
-## Environnement de développement
-
-Node.js 24 est requis. La version est fixée dans `.nvmrc` et vérifiée par la CI.
+## Vérifications
 
 ```bash
+npm run lint
 npm run test:ci
 npm run build
-docker compose up --build
 ```
 
 | Document                                      | Contenu                                                                          |
 | --------------------------------------------- | -------------------------------------------------------------------------------- |
 | [Guide de développement](docs/DEVELOPMENT.md) | Installation, scripts, devcontainer, Docker, branches et conventions             |
 | [CI/CD et sécurité](docs/CI-CD.md)            | Workflows GitHub Actions, livraison GHCR, Dependabot, sécurité et limites GitHub |
-
-Les workflows couvrent les commits, pull requests, fusions, contributions, dépendances
-Dependabot, exécutions manuelles et une vérification hebdomadaire. L'image est publiée sur
-`ghcr.io/liliansch1/jardins_cocagne` depuis `main` et les tags `vX.Y.Z`.

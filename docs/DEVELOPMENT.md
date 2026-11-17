@@ -13,30 +13,54 @@ La version de Node.js est fixée dans `.nvmrc` et dans le champ `engines` de `pa
 
 ## Installation locale
 
+Le dépôt est un monorepo npm (workspaces) : `apps/web` (Angular), `apps/api` (Express),
+`apps/optim` (Python, plus tard) et `packages/shared` (contrat d'API partagé).
+
 ```bash
 git clone https://github.com/LilianSCH1/Jardins_Cocagne.git
 cd Jardins_Cocagne
 nvm use
 npm ci
+cp .env.example .env                   # choisir POSTGRES_PASSWORD
+cp apps/api/.env.example apps/api/.env # reporter le mot de passe dans les deux URL
+docker compose up -d base cache        # PostgreSQL 18 et Redis
+npm run prisma:deploy --workspace @cocagne/api
+npm run seed --workspace @cocagne/api
+npm run dev:api
 npm start
 ```
 
-L'application est disponible sur `http://localhost:4200`.
+L'interface est disponible sur `http://localhost:4200` ; elle transmet les appels `/api`
+à l'API sur `http://localhost:3000` (`apps/web/proxy.conf.json`).
+
+Si le port 5432 est déjà pris sur le poste, définir `POSTGRES_PORT` dans `.env` et
+reporter ce port dans `apps/api/.env`.
 
 ## Scripts
 
-| Commande                   | Effet                                                   |
-| -------------------------- | ------------------------------------------------------- |
-| `npm start`                | Serveur de développement Angular                        |
-| `npm run build`            | Build de production dans `dist/jardins-cocagne/browser` |
-| `npm run watch`            | Build de développement en continu                       |
-| `npm test`                 | Tests Vitest en mode interactif                         |
-| `npm run test:ci`          | Tests Vitest sans surveillance, utilisés par la CI      |
-| `npm run format`           | Formatage Prettier de tous les fichiers non ignorés     |
-| `npm run format:check`     | Vérification Prettier de l'infrastructure               |
-| `npm run ng -- <commande>` | Accès direct à Angular CLI                              |
+Depuis la racine :
 
-`format:check` couvre les workflows, la documentation, `package.json`, le devcontainer et la composition Docker. Le code source existant n'est pas encore imposé à Prettier pour éviter des différences massives entre les branches en cours.
+| Commande               | Effet                                                 |
+| ---------------------- | ----------------------------------------------------- |
+| `npm start`            | Serveur de développement Angular                      |
+| `npm run dev:api`      | API en rechargement automatique                       |
+| `npm run build`        | Build du paquet partagé, de l'API puis de l'interface |
+| `npm run test:ci`      | Tests de tous les workspaces, utilisés par la CI      |
+| `npm run lint`         | ESLint sur tout le monorepo                           |
+| `npm run format`       | Formatage Prettier de tous les fichiers non ignorés   |
+| `npm run format:check` | Vérification Prettier de l'infrastructure et de l'API |
+
+Dans `apps/api` (`npm run <script> --workspace @cocagne/api`) :
+
+| Commande         | Effet                                                    |
+| ---------------- | -------------------------------------------------------- |
+| `prisma:migrate` | Crée une migration à partir de `prisma/schema.prisma`    |
+| `prisma:deploy`  | Applique les migrations existantes                       |
+| `seed`           | Charge les jardins de démonstration (Thaon, Angers)      |
+| `test:ci`        | Tests Vitest + Supertest sur la base `DATABASE_URL_TEST` |
+
+Les tests de l'API tournent sur une base dédiée (`cocagne_test`), migrée automatiquement
+avant chaque lancement ; ils ne touchent jamais la base de développement.
 
 ## Devcontainer
 
@@ -46,31 +70,29 @@ Le devcontainer ne contient aucun secret. Les commandes GitHub sont authentifié
 
 ## Docker
 
-Construction et lancement local :
+Environnement complet : PostgreSQL, Redis, API et interface.
 
 ```bash
 docker compose up --build
 ```
 
-L'application est disponible sur `http://localhost:8080`. Le healthcheck interroge `/healthz`.
+L'interface est disponible sur `http://localhost:8080` ; Nginx transmet `/api` au
+conteneur de l'API, qui applique les migrations à son démarrage. Les mots de passe
+viennent du fichier `.env`, jamais de `docker-compose.yml`, et chaque image est fixée à
+une version précise.
 
 Commandes utiles :
 
 ```bash
-docker compose logs -f
+docker compose up -d base cache   # seulement la base et Redis
+docker compose logs -f api
 docker compose down
 docker compose build --no-cache
 ```
 
-Le conteneur final utilise Nginx non privilégié, écoute sur le port 8080, s'exécute avec un système de fichiers en lecture seule, abandonne toutes les capacités Linux et active `no-new-privileges`. Le conteneur de construction Node.js n'est pas présent dans l'image finale.
-
-Pour tester l'image publiée par la CD :
-
-```bash
-docker login ghcr.io
-docker pull ghcr.io/liliansch1/jardins_cocagne:latest
-docker run --rm -p 8080:8080 ghcr.io/liliansch1/jardins_cocagne:latest
-```
+Les conteneurs de l'API et de l'interface s'exécutent sans privilèges, avec un système de
+fichiers en lecture seule, sans capacités Linux et avec `no-new-privileges`. Les étapes de
+construction ne sont pas présentes dans les images finales.
 
 ## Branches et commits
 
