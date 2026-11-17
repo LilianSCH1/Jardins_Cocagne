@@ -1,26 +1,42 @@
 import type { PrismaClient } from '@prisma/client';
-import express, { type Express } from 'express';
+import express, { Router, type Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 
+import { routesAdherents } from './adherents.js';
+import { authentifier, routesAuth } from './auth.js';
+import { resoudreJardin } from './contexte.js';
+import { gererErreurs, routeInconnue } from './erreurs.js';
 import { routesJardins } from './jardins.js';
 
 export interface Dependances {
   readonly prisma: PrismaClient;
   readonly journal?: Logger;
+  /** Jardin utilisé sans sous-domaine ni en-tête X-Jardin (développement). */
+  readonly jardinParDefaut?: string;
+  readonly cookieSecurise?: boolean;
+  readonly limiteConnexions?: number;
 }
 
-export const VERSION_API = '0.1.0';
+export const VERSION_API = '0.2.0';
 
 /**
  * Construit l'application sans la démarrer, pour que Supertest puisse l'appeler
  * sans ouvrir de port.
  */
-export function creerApp({ prisma, journal }: Dependances): Express {
+export function creerApp({
+  prisma,
+  journal,
+  jardinParDefaut,
+  cookieSecurise = false,
+  limiteConnexions = 10,
+}: Dependances): Express {
   const app = express();
 
   app.disable('x-powered-by');
+  // Derrière Nginx (réseau Docker) : l'adresse du client vient de X-Forwarded-For.
+  app.set('trust proxy', 'loopback, uniquelocal');
   app.use(helmet());
   if (journal) app.use(pinoHttp({ logger: journal }));
   app.use(express.json({ limit: '100kb' }));
@@ -34,16 +50,18 @@ export function creerApp({ prisma, journal }: Dependances): Express {
     }
   });
 
+  // Fiches publiques du réseau : aucune donnée propre à un jardin.
   app.use('/api/v1/jardins', routesJardins(prisma));
 
-  app.use((req, res) => {
-    res.status(404).json({
-      erreur: {
-        code: 'route_inconnue',
-        message: `Aucune route ne répond à ${req.method} ${req.path}.`,
-      },
-    });
-  });
+  // Tout le reste s'adresse à un jardin, et éventuellement à une personne connectée.
+  const parJardin = Router();
+  parJardin.use(resoudreJardin(prisma, jardinParDefaut), authentifier(prisma));
+  parJardin.use('/auth', routesAuth(prisma, { cookieSecurise, limiteConnexions }));
+  parJardin.use('/adherents', routesAdherents(prisma));
+  app.use('/api/v1', parJardin);
+
+  app.use(routeInconnue);
+  app.use(gererErreurs);
 
   return app;
 }

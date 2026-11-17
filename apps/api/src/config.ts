@@ -8,6 +8,10 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  /** Jardin servi sans sous-domaine ni en-tête X-Jardin ; à laisser vide en production. */
+  JARDIN_PAR_DEFAUT: z.string().optional(),
+  /** Tentatives de connexion par adresse IP et par quart d'heure. */
+  LIMITE_CONNEXIONS: z.coerce.number().int().min(1).default(10),
   NIVEAU_LOG: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

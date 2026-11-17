@@ -13,7 +13,13 @@ const journal = pino({
 const prisma = new PrismaClient({ datasourceUrl: config.DATABASE_URL });
 await prisma.$connect();
 
-const serveur = creerApp({ prisma, journal }).listen(config.PORT, () => {
+const serveur = creerApp({
+  prisma,
+  journal,
+  jardinParDefaut: config.JARDIN_PAR_DEFAUT,
+  cookieSecurise: config.NODE_ENV === 'production',
+  limiteConnexions: config.LIMITE_CONNEXIONS,
+}).listen(config.PORT, () => {
   journal.info(`API prête sur http://localhost:${config.PORT}/api/sante`);
 });
 

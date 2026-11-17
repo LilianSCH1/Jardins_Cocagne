@@ -1,13 +1,43 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type Role } from '@prisma/client';
+
+import { hacherMotDePasse } from '../src/auth.js';
+import { dansJardin, type Transaction } from '../src/contexte.js';
 
 /**
  * Données de développement : le jardin pilote de Thaon et un second jardin, Angers,
  * qui sert à vérifier la séparation des données. Coordonnées de Thaon : Prairie
  * Claudel ; celles d'Angers sont fictives.
+ *
+ * Le jeu est rechargé à chaque lancement : il efface les données métier des deux
+ * jardins. Il refuse de tourner en production.
+ *
+ * Comptes créés : <role>@<jardin>.test (par exemple direction@thaon.test), tous avec
+ * le mot de passe de développement ci-dessous, ou SEED_MOT_DE_PASSE s'il est défini.
  */
-const prisma = new PrismaClient();
+const MOT_DE_PASSE_DEV = process.env['SEED_MOT_DE_PASSE']!;
 
-const jardins = [
+if (process.env['NODE_ENV'] === 'production') {
+  throw new Error('Le jeu de données de développement ne se charge pas en production.');
+}
+const url = process.env['DATABASE_URL_ADMIN'];
+if (!url) throw new Error('DATABASE_URL_ADMIN manquante : voir apps/api/.env.example.');
+
+const prisma = new PrismaClient({ datasourceUrl: url });
+const empreinte = await hacherMotDePasse(MOT_DE_PASSE_DEV);
+
+interface Description {
+  slug: string;
+  nom: string;
+  codePostal: string;
+  ville: string;
+  latitude: number;
+  longitude: number;
+  roles: Role[];
+  adherents: [prenom: string, nom: string][];
+  depots: [nom: string, adresse: string][];
+}
+
+const jardins: Description[] = [
   {
     slug: 'thaon',
     nom: 'Jardin de Cocagne de Thaon-les-Vosges',
@@ -15,6 +45,17 @@ const jardins = [
     ville: 'Thaon-les-Vosges',
     latitude: 48.2534,
     longitude: 6.4256,
+    roles: ['direction', 'salarie', 'benevole', 'livreur', 'adherent'],
+    adherents: [
+      ['Claire', 'Durand'],
+      ['Paul', 'Lambert'],
+      ['Sophie', 'Marchal'],
+    ],
+    depots: [
+      ['Jardin (Prairie Claudel)', 'Prairie Claudel'],
+      ['Épinal centre', 'Place des Vosges'],
+      ['Golbey', 'Rue du Général Leclerc'],
+    ],
   },
   {
     slug: 'angers',
@@ -23,12 +64,125 @@ const jardins = [
     ville: 'Angers',
     latitude: 47.4784,
     longitude: -0.5632,
+    roles: ['direction', 'adherent'],
+    adherents: [
+      ['Hugo', 'Bernier'],
+      ['Léa', 'Poirier'],
+    ],
+    depots: [['Angers gare', 'Place de la Gare']],
   },
 ];
 
-for (const jardin of jardins) {
-  await prisma.jardin.upsert({ where: { slug: jardin.slug }, update: jardin, create: jardin });
+async function vider(tx: Transaction): Promise<void> {
+  await tx.livraison.deleteMany();
+  await tx.abonnement.deleteMany();
+  await tx.arretTournee.deleteMany();
+  await tx.tournee.deleteMany();
+  await tx.adhesion.deleteMany();
+  await tx.adherent.deleteMany();
+  await tx.session.deleteMany();
+  await tx.utilisateur.deleteMany();
+  await tx.depot.deleteMany();
+  await tx.produit.deleteMany();
+  await tx.typeAdhesion.deleteMany();
+  await tx.categorieClient.deleteMany();
+  await tx.fermeture.deleteMany();
+  await tx.saison.deleteMany();
 }
 
-console.log(`${jardins.length} jardins prêts.`);
+for (const { roles, adherents, depots, ...fiche } of jardins) {
+  const jardin = await prisma.jardin.upsert({
+    where: { slug: fiche.slug },
+    update: fiche,
+    create: fiche,
+  });
+
+  await dansJardin(prisma, jardin.id, async (tx) => {
+    await vider(tx);
+    const jardinId = jardin.id;
+
+    for (const role of roles) {
+      await tx.utilisateur.create({
+        data: {
+          jardinId,
+          email: `${role}@${fiche.slug}.test`,
+          nom: role === 'adherent' ? adherents[0]![1] : fiche.ville,
+          prenom: role === 'adherent' ? adherents[0]![0] : role[0]!.toUpperCase() + role.slice(1),
+          role,
+          motDePasse: empreinte,
+        },
+      });
+    }
+    const compteAdherent = await tx.utilisateur.findFirst({ where: { role: 'adherent' } });
+
+    const saison = await tx.saison.create({
+      data: { jardinId, nom: '2027', debut: new Date('2027-01-04'), fin: new Date('2027-12-17') },
+    });
+    await tx.fermeture.createMany({
+      data: [
+        { jardinId, date: new Date('2027-05-01'), motif: 'Fête du Travail' },
+        { jardinId, date: new Date('2027-12-24'), motif: 'Fermeture de fin d’année' },
+      ],
+    });
+    const categorie = await tx.categorieClient.create({ data: { jardinId, nom: 'Standard' } });
+    await tx.categorieClient.create({ data: { jardinId, nom: 'Solidaire' } });
+    const type = await tx.typeAdhesion.create({
+      data: { jardinId, nom: 'Adhésion annuelle', montant: 20 },
+    });
+    const produit = await tx.produit.create({
+      data: { jardinId, nom: 'Panier moyen', prix: 15.5 },
+    });
+    await tx.produit.create({ data: { jardinId, nom: 'Petit panier', prix: 10 } });
+
+    const lieux = [];
+    for (const [nom, adresse] of depots) {
+      lieux.push(
+        await tx.depot.create({
+          data: { jardinId, nom, adresse, codePostal: fiche.codePostal, ville: fiche.ville },
+        }),
+      );
+    }
+    const tournee = await tx.tournee.create({
+      data: { jardinId, nom: 'Tournée du mardi', jourSemaine: 2 },
+    });
+    await tx.arretTournee.createMany({
+      data: lieux.map((depot, i) => ({
+        jardinId,
+        tourneeId: tournee.id,
+        depotId: depot.id,
+        ordre: i + 1,
+      })),
+    });
+
+    for (const [i, [prenom, nom]] of adherents.entries()) {
+      const adherent = await tx.adherent.create({
+        data: {
+          jardinId,
+          prenom,
+          nom,
+          codePostal: fiche.codePostal,
+          ville: fiche.ville,
+          categorieId: categorie.id,
+          utilisateurId: i === 0 ? compteAdherent?.id : undefined,
+        },
+      });
+      await tx.adhesion.create({
+        data: { jardinId, adherentId: adherent.id, typeAdhesionId: type.id, saisonId: saison.id },
+      });
+      await tx.abonnement.create({
+        data: {
+          jardinId,
+          adherentId: adherent.id,
+          produitId: produit.id,
+          depotId: lieux[i % lieux.length]!.id,
+          saisonId: saison.id,
+          frequence: 'hebdomadaire',
+          debut: saison.debut,
+        },
+      });
+    }
+  });
+}
+
+console.log(`${jardins.length} jardins prêts, comptes <role>@<jardin>.test.`);
 await prisma.$disconnect();

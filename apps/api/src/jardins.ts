@@ -2,6 +2,8 @@ import type { PrismaClient } from '@prisma/client';
 import { schemaSlugJardin, type JardinPublic, type Reponse } from '@cocagne/shared';
 import { Router } from 'express';
 
+import { ErreurApi } from './erreurs.js';
+
 /** Routes publiques des jardins : la liste du réseau et la fiche d'un jardin. */
 export function routesJardins(prisma: PrismaClient): Router {
   const routeur = Router();
@@ -18,13 +20,7 @@ export function routesJardins(prisma: PrismaClient): Router {
       ? await prisma.jardin.findUnique({ where: { slug: slug.data } })
       : null;
     if (!jardin) {
-      res.status(404).json({
-        erreur: {
-          code: 'introuvable',
-          message: `Aucun jardin ne porte l'adresse « ${req.params.slug} ».`,
-        },
-      });
-      return;
+      throw ErreurApi.introuvable(`Aucun jardin ne porte l'adresse « ${req.params.slug} ».`);
     }
     const corps: Reponse<JardinPublic> = { donnees: versPublic(jardin) };
     res.json(corps);

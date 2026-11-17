@@ -1,0 +1,246 @@
+import { createHash, randomBytes } from 'node:crypto';
+
+import type { PrismaClient } from '@prisma/client';
+import {
+  schemaConnexion,
+  type Reponse,
+  type RoleApi,
+  type UtilisateurConnecte,
+} from '@cocagne/shared';
+import argon2 from 'argon2';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
+
+import { dansJardin, jardinDe } from './contexte.js';
+import { ErreurApi, valider } from './erreurs.js';
+
+export const NOM_COOKIE = 'cocagne_session';
+const DUREE_SESSION_MS = 8 * 60 * 60 * 1000;
+/** Échecs consécutifs tolérés avant verrouillage du compte. */
+export const ECHECS_AVANT_VERROU = 5;
+const DUREE_VERROU_MS = 15 * 60 * 1000;
+
+export interface OptionsAuth {
+  /** Cookie réservé à HTTPS (production). */
+  readonly cookieSecurise: boolean;
+  /** Tentatives de connexion permises par adresse IP et par quart d'heure. */
+  readonly limiteConnexions: number;
+}
+
+export function hacherMotDePasse(motDePasse: string): Promise<string> {
+  return argon2.hash(motDePasse, { type: argon2.argon2id });
+}
+
+/** Empreinte stockée en base : un vol de la table ne livre aucun jeton utilisable. */
+function empreinte(jeton: string): string {
+  return createHash('sha256').update(jeton).digest('hex');
+}
+
+/** Empreinte comparée quand l'adresse est inconnue, pour un temps de réponse identique. */
+let leurre: Promise<string> | undefined;
+
+type Tentative =
+  | { readonly issue: 'reussie'; readonly utilisateur: UtilisateurConnecte; readonly jeton: string }
+  | { readonly issue: 'refusee' }
+  | { readonly issue: 'verrouillee'; readonly minutes: number };
+
+/**
+ * Connexion, session et contrôle des rôles.
+ *
+ * Après 5 échecs consécutifs, le compte est verrouillé 15 minutes ; un limiteur par
+ * adresse IP freine en plus les essais répartis sur plusieurs comptes.
+ */
+export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
+  const routeur = Router();
+
+  const limiteur = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: options.limiteConnexions,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (_req, _res, next) =>
+      next(
+        new ErreurApi(
+          429,
+          'trop_de_tentatives',
+          'Trop de tentatives de connexion. Réessayez dans un quart d’heure.',
+        ),
+      ),
+  });
+
+  routeur.post('/connexion', limiteur, async (req, res) => {
+    const { email, motDePasse } = valider(schemaConnexion, req.body);
+    const jardin = jardinDe(req);
+    const maintenant = new Date();
+
+    const tentative = await dansJardin(prisma, jardin.id, async (tx): Promise<Tentative> => {
+      const compte = await tx.utilisateur.findUnique({
+        where: { jardinId_email: { jardinId: jardin.id, email } },
+      });
+      if (!compte) {
+        leurre ??= hacherMotDePasse(randomBytes(16).toString('hex'));
+        await argon2.verify(await leurre, motDePasse);
+        return { issue: 'refusee' };
+      }
+      if (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant) {
+        return {
+          issue: 'verrouillee',
+          minutes: minutesRestantes(compte.verrouilleJusqua, maintenant),
+        };
+      }
+
+      if (!(await argon2.verify(compte.motDePasse, motDePasse))) {
+        const echecs = compte.echecsConnexion + 1;
+        const verrou = echecs >= ECHECS_AVANT_VERROU;
+        await tx.utilisateur.update({
+          where: { id: compte.id },
+          data: verrou
+            ? {
+                echecsConnexion: 0,
+                verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
+              }
+            : { echecsConnexion: echecs },
+        });
+        return verrou
+          ? { issue: 'verrouillee', minutes: DUREE_VERROU_MS / 60_000 }
+          : { issue: 'refusee' };
+      }
+
+      await tx.utilisateur.update({
+        where: { id: compte.id },
+        data: { echecsConnexion: 0, verrouilleJusqua: null },
+      });
+      const jeton = randomBytes(32).toString('base64url');
+      await tx.session.create({
+        data: {
+          jardinId: jardin.id,
+          utilisateurId: compte.id,
+          empreinte: empreinte(jeton),
+          expireLe: new Date(maintenant.getTime() + DUREE_SESSION_MS),
+        },
+      });
+      return {
+        issue: 'reussie',
+        jeton,
+        utilisateur: {
+          id: compte.id,
+          email: compte.email,
+          nom: compte.nom,
+          prenom: compte.prenom,
+          role: compte.role,
+          jardin: { slug: jardin.slug, nom: jardin.nom },
+        },
+      };
+    });
+
+    // Les échecs sont enregistrés avant de répondre en erreur : la transaction est validée.
+    if (tentative.issue === 'refusee') {
+      throw new ErreurApi(
+        401,
+        'identifiants_invalides',
+        'Adresse e-mail ou mot de passe incorrect.',
+      );
+    }
+    if (tentative.issue === 'verrouillee') {
+      throw new ErreurApi(
+        423,
+        'compte_verrouille',
+        `Trop d'essais infructueux : le compte est bloqué ${tentative.minutes} minutes.`,
+      );
+    }
+
+    res.cookie(NOM_COOKIE, tentative.jeton, {
+      httpOnly: true,
+      secure: options.cookieSecurise,
+      sameSite: 'lax',
+      path: '/api',
+      maxAge: DUREE_SESSION_MS,
+    });
+    const corps: Reponse<UtilisateurConnecte> = { donnees: tentative.utilisateur };
+    res.json(corps);
+  });
+
+  routeur.get('/moi', exigerConnexion, (req, res) => {
+    const corps: Reponse<UtilisateurConnecte> = { donnees: req.utilisateur! };
+    res.json(corps);
+  });
+
+  routeur.post('/deconnexion', async (req, res) => {
+    const jeton = lireCookie(req, NOM_COOKIE);
+    if (jeton) {
+      await dansJardin(prisma, jardinDe(req).id, (tx) =>
+        tx.session.deleteMany({ where: { empreinte: empreinte(jeton) } }),
+      );
+    }
+    effacerCookie(res, options);
+    res.status(204).end();
+  });
+
+  return routeur;
+}
+
+/**
+ * Lit le cookie de session et, s'il désigne une session valide du jardin de la
+ * requête, renseigne `req.utilisateur`. Ne refuse rien : voir `exigerConnexion`.
+ */
+export function authentifier(prisma: PrismaClient): RequestHandler {
+  return async (req, _res, next) => {
+    const jeton = lireCookie(req, NOM_COOKIE);
+    if (!jeton) {
+      next();
+      return;
+    }
+    const jardin = jardinDe(req);
+    const session = await dansJardin(prisma, jardin.id, (tx) =>
+      tx.session.findFirst({
+        where: { empreinte: empreinte(jeton), expireLe: { gt: new Date() } },
+        include: { utilisateur: true },
+      }),
+    );
+    if (session) {
+      const { utilisateur: u } = session;
+      req.utilisateur = {
+        id: u.id,
+        email: u.email,
+        nom: u.nom,
+        prenom: u.prenom,
+        role: u.role,
+        jardin: { slug: jardin.slug, nom: jardin.nom },
+      };
+    }
+    next();
+  };
+}
+
+export const exigerConnexion: RequestHandler = (req, _res, next) => {
+  next(req.utilisateur ? undefined : ErreurApi.nonConnecte());
+};
+
+/** Réserve la suite aux rôles donnés (contrôle qui fait foi, l'interface ne fait que masquer). */
+export function exigerRole(...roles: readonly RoleApi[]): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.utilisateur) next(ErreurApi.nonConnecte());
+    else next(roles.includes(req.utilisateur.role) ? undefined : ErreurApi.interdit());
+  };
+}
+
+function lireCookie(req: Request, nom: string): string | undefined {
+  for (const morceau of req.headers.cookie?.split(';') ?? []) {
+    const [cle, ...valeur] = morceau.trim().split('=');
+    if (cle === nom) return decodeURIComponent(valeur.join('='));
+  }
+  return undefined;
+}
+
+function effacerCookie(res: Response, options: OptionsAuth): void {
+  res.clearCookie(NOM_COOKIE, {
+    httpOnly: true,
+    secure: options.cookieSecurise,
+    sameSite: 'lax',
+    path: '/api',
+  });
+}
+
+function minutesRestantes(fin: Date, maintenant: Date): number {
+  return Math.max(1, Math.ceil((fin.getTime() - maintenant.getTime()) / 60_000));
+}
