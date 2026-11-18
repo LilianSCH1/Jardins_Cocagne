@@ -4,7 +4,7 @@ import { creerApp } from '../src/app.js';
 import { hacherMotDePasse } from '../src/auth.js';
 import { dansJardin } from '../src/contexte.js';
 
-/** Mot de passe de tous les comptes de test. */
+/** Mot de passe de tous les comptes de test, lu dans TEST_MOT_DE_PASSE (vérifié par vitest.config.ts). */
 export const MOT_DE_PASSE = process.env['TEST_MOT_DE_PASSE']!;
 
 /** Compte propriétaire : prépare les données, hors RLS. */

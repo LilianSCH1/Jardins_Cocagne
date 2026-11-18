@@ -59,17 +59,24 @@ jobs:
       - name: 🐘 Démarrer PostgreSQL pour l'API
         if: matrix.app == 'api'
         run: |
+          # Mots de passe tirés au hasard à chaque exécution, jamais écrits dans le dépôt.
+          for nom in POSTGRES_PASSWORD APP_DB_PASSWORD; do
+            valeur=$(openssl rand -hex 24)
+            echo "::add-mask::$valeur"
+            echo "$nom=$valeur" >> "$GITHUB_ENV"
+            export "$nom=$valeur"
+          done
           docker network create cocagne-ci
           docker run --detach --name base --network cocagne-ci \
-            -e POSTGRES_DB=cocagne -e POSTGRES_USER=cocagne -e POSTGRES_PASSWORD=${{ github.run_id }} \
+            -e POSTGRES_DB=cocagne -e POSTGRES_USER=cocagne -e POSTGRES_PASSWORD \
             postgres:18.1-alpine
           for _ in $(seq 1 30); do
             docker exec base pg_isready -U cocagne -d cocagne && break
             sleep 1
           done
           docker run --rm --network cocagne-ci \
-            -e DATABASE_URL_ADMIN=postgresql://cocagne:${{ github.run_id }}@base:5432/cocagne \
-            -e APP_DB_PASSWORD=${{ github.run_id }}-api \
+            -e DATABASE_URL_ADMIN="postgresql://cocagne:$POSTGRES_PASSWORD@base:5432/cocagne" \
+            -e APP_DB_PASSWORD \
             --read-only --tmpfs /tmp:mode=1777 --cap-drop ALL --security-opt no-new-privileges:true \
             jardins-cocagne-api:ci node dist/outils/base.js
       - name: 🚀 Démarrer le conteneur
@@ -78,7 +85,7 @@ jobs:
           env=""
           if [ "${{ matrix.app }}" = "api" ]; then
             reseau="--network cocagne-ci"
-            env="-e DATABASE_URL=postgresql://cocagne_api:${{ github.run_id }}-api@base:5432/cocagne"
+            env="-e DATABASE_URL=postgresql://cocagne_api:$APP_DB_PASSWORD@base:5432/cocagne"
           fi
           docker run --detach --name app-ci $reseau $env \
             --publish ${{ matrix.port }}:${{ matrix.port }} \

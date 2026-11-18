@@ -32,26 +32,27 @@ jobs:
     name: 🧪 Lint, tests, build et audit
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:18.1-alpine
-        env:
-          POSTGRES_DB: cocagne_test
-          POSTGRES_USER: cocagne
-          POSTGRES_PASSWORD: ${{ github.run_id }}
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U cocagne -d cocagne_test"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-    env:
-      # Base jetable du job, inaccessible hors du runner.
-      DATABASE_URL_ADMIN: postgresql://cocagne:${{ github.run_id }}@localhost:5432/cocagne_test
-      DATABASE_URL_TEST: postgresql://cocagne:${{ github.run_id }}@localhost:5432/cocagne_test
-      APP_DB_PASSWORD: ${{ github.run_id }}-api
     steps:
+      - name: 🔑 Générer les mots de passe de la base jetable
+        # Tirés au hasard à chaque exécution : aucun mot de passe n'est écrit dans le dépôt.
+        run: |
+          for nom in POSTGRES_PASSWORD APP_DB_PASSWORD TEST_MOT_DE_PASSE; do
+            valeur=$(openssl rand -hex 24)
+            echo "::add-mask::$valeur"
+            echo "$nom=$valeur" >> "$GITHUB_ENV"
+          done
+      - name: 🐘 Démarrer PostgreSQL de test
+        run: |
+          docker run --detach --name base --publish 5432:5432 \
+            -e POSTGRES_DB=cocagne_test -e POSTGRES_USER=cocagne -e POSTGRES_PASSWORD \
+            postgres:18.1-alpine
+          for _ in $(seq 1 30); do
+            docker exec base pg_isready -U cocagne -d cocagne_test && break
+            sleep 1
+          done
+          url="postgresql://cocagne:$POSTGRES_PASSWORD@localhost:5432/cocagne_test"
+          echo "DATABASE_URL_ADMIN=$url" >> "$GITHUB_ENV"
+          echo "DATABASE_URL_TEST=$url" >> "$GITHUB_ENV"
       - name: 📥 Récupérer le dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

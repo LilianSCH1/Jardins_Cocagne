@@ -13,9 +13,9 @@ if (existsSync('.env')) process.loadEnvFile('.env');
  */
 const baseDeTest = process.env['DATABASE_URL_TEST'];
 const motDePasseApi = process.env['APP_DB_PASSWORD'];
-if (!baseDeTest || !motDePasseApi) {
+if (!baseDeTest || !motDePasseApi || !process.env['TEST_MOT_DE_PASSE']) {
   throw new Error(
-    'DATABASE_URL_TEST et APP_DB_PASSWORD sont requises : voir apps/api/.env.example.',
+    'DATABASE_URL_TEST, APP_DB_PASSWORD et TEST_MOT_DE_PASSE sont requises : voir apps/api/.env.example.',
   );
 }
 

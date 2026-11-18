@@ -12,9 +12,10 @@ import { dansJardin, type Transaction } from '../src/contexte.js';
  * jardins. Il refuse de tourner en production.
  *
  * Comptes créés : <role>@<jardin>.test (par exemple direction@thaon.test), tous avec
- * le mot de passe de développement ci-dessous, ou SEED_MOT_DE_PASSE s'il est défini.
+ * le mot de passe SEED_MOT_DE_PASSE du fichier .env.
  */
-const MOT_DE_PASSE_DEV = process.env['SEED_MOT_DE_PASSE']!;
+const MOT_DE_PASSE_DEV = process.env['SEED_MOT_DE_PASSE'];
+if (!MOT_DE_PASSE_DEV) throw new Error('SEED_MOT_DE_PASSE manquant : voir apps/api/.env.example.');
 
 if (process.env['NODE_ENV'] === 'production') {
   throw new Error('Le jeu de données de développement ne se charge pas en production.');

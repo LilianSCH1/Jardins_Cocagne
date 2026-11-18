@@ -80,8 +80,7 @@ dans le jeu de données et les scripts, toujours filtrer explicitement sur `jard
 ### Connexion
 
 Le jeu de données crée un compte par rôle, `<role>@thaon.test` (direction, salarie,
-benevole, livreur, adherent), avec le mot de passe de développement défini dans
-`apps/api/prisma/seed.ts`. La session est un cookie httpOnly ; après 5 échecs, le compte
+benevole, livreur, adherent), avec le mot de passe `SEED_MOT_DE_PASSE` de `apps/api/.env`. La session est un cookie httpOnly ; après 5 échecs, le compte
 est bloqué 15 minutes.
 
 ## Devcontainer
