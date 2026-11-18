@@ -86,6 +86,25 @@ describe('Accès de démonstration', () => {
       .expect(401);
   });
 
+  it("n'ouvre jamais un vrai compte, seulement les comptes fictifs en .test", async () => {
+    await admin.utilisateur.updateMany({
+      where: { email: 'livreur@thaon.test' },
+      data: { email: 'livreur@jardin-thaon.fr' },
+    });
+
+    await request(avecDemo)
+      .post('/api/v1/auth/demo')
+      .set('X-Jardin', 'thaon')
+      .send({ role: 'livreur' })
+      .expect(404);
+    const roles = await request(avecDemo)
+      .get('/api/v1/auth/demo')
+      .set('X-Jardin', 'thaon')
+      .expect(200);
+    expect(roles.body.donnees.roles).not.toContain('livreur');
+    expect(await admin.session.count()).toBe(0);
+  });
+
   it('refuse un rôle inconnu', async () => {
     const reponse = await request(avecDemo)
       .post('/api/v1/auth/demo')

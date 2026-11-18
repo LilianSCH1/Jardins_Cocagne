@@ -23,6 +23,13 @@ const DUREE_SESSION_MS = 8 * 60 * 60 * 1000;
 export const ECHECS_AVANT_VERROU = 5;
 const DUREE_VERROU_MS = 15 * 60 * 1000;
 
+/**
+ * Seuls les comptes fictifs du jeu de données (`<role>@<jardin>.test`) s'ouvrent en
+ * démonstration. Le domaine .test est réservé (RFC 6761) : un vrai compte n'est
+ * jamais accessible sans son mot de passe, même avec ACCES_DEMO activé.
+ */
+const COMPTES_DEMO = { email: { endsWith: '.test' } } as const;
+
 export interface OptionsAuth {
   /** Cookie réservé à HTTPS (production). */
   readonly cookieSecurise: boolean;
@@ -158,7 +165,7 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
       const { id: jardinId } = jardinDe(req);
       const comptes = await dansJardin(prisma, jardinId, (tx) =>
         tx.utilisateur.findMany({
-          where: { jardinId },
+          where: { jardinId, ...COMPTES_DEMO },
           distinct: ['role'],
           select: { role: true },
         }),
@@ -175,7 +182,7 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
       const jardin = jardinDe(req);
       const ouverte = await dansJardin(prisma, jardin.id, async (tx) => {
         const compte = await tx.utilisateur.findFirst({
-          where: { jardinId: jardin.id, role },
+          where: { jardinId: jardin.id, role, ...COMPTES_DEMO },
           orderBy: { email: 'asc' },
         });
         if (!compte) return undefined;

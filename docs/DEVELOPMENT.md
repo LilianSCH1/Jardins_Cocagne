@@ -92,8 +92,9 @@ d'écran de connexion : elle ouvre d'office la session de la direction, et le me
 sans mot de passe.
 
 L'authentification et l'autorisation de l'API ne changent pas. `POST /api/v1/auth/demo`
-ouvre une vraie session (cookie httpOnly) sur un compte du rôle demandé, dans le jardin
-de la requête. Les contrôles de rôle et l'isolation RLS s'appliquent ensuite comme après
+ouvre une vraie session (cookie httpOnly) sur un compte fictif du jeu de données
+(`<role>@<jardin>.test`) du rôle demandé, dans le jardin de la requête. Un vrai compte
+n'est jamais ouvert sans son mot de passe, même avec `ACCES_DEMO` activé. Les contrôles de rôle et l'isolation RLS s'appliquent ensuite comme après
 une connexion par mot de passe. Sans `ACCES_DEMO`, ces routes n'existent pas : c'est la
 valeur par défaut de l'API, à garder hors démonstration.
 
