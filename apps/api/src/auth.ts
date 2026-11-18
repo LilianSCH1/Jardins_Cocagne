@@ -143,9 +143,11 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
           jardin: { slug: jardin.slug, nom: jardin.nom },
         },
       };
-    }).catch((erreur: unknown): Tentative => {
-      if (estVerrouOccupe(erreur)) return { issue: 'refusee' };
-      throw erreur;
+    }).catch(async (erreur: unknown): Promise<Tentative> => {
+      if (!estVerrouOccupe(erreur)) throw erreur;
+      // Même durée qu'un refus ordinaire : la rapidité ne trahit pas l'existence du compte.
+      await verifierLeurre(motDePasse);
+      return { issue: 'refusee' };
     });
 
     // Les échecs sont enregistrés avant de répondre en erreur : la transaction est validée.

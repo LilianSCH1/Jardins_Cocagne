@@ -1,14 +1,14 @@
 import { PrismaClient } from '@prisma/client';
-import { pino } from 'pino';
 
 import { creerApp } from './app.js';
 import { lireConfig } from './config.js';
 import { verifierCompteBase } from './contexte.js';
+import { creerJournal } from './journal.js';
 
 const config = lireConfig();
-const journal = pino({
-  level: config.NIVEAU_LOG,
-  ...(config.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty' } } : {}),
+const journal = creerJournal({
+  niveau: config.NIVEAU_LOG,
+  lisible: config.NODE_ENV === 'development',
 });
 
 const prisma = new PrismaClient({ datasourceUrl: config.DATABASE_URL });
