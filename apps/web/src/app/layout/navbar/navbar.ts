@@ -1,23 +1,21 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
 
 import { menuDe } from '../../core/navigation';
-import { GardenBackground } from './garden-background/garden-background';
 import { SessionService } from '../../core/session';
 
 /**
- * Menu vertical de l'application, le même pour tous les rôles.
+ * Menu flottant, le même pour tous les rôles ; seules ses entrées changent.
  *
- * Seul le contenu change selon le rôle. La barre reste fixe et prend toute la hauteur
- * de l'écran ; sur téléphone, elle devient un tiroir.
+ * Sur grand écran, c'est un panneau de verre posé sur le jardin ; sur téléphone,
+ * un tiroir ouvert par le bouton en haut à gauche.
  */
 @Component({
   selector: 'app-navbar',
-  imports: [RouterLink, RouterLinkActive, MatIconModule, MatMenuModule, GardenBackground],
+  imports: [RouterLink, RouterLinkActive, MatIconModule],
   templateUrl: './navbar.html',
   styleUrl: './navbar.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,21 +25,14 @@ import { SessionService } from '../../core/session';
 })
 export class Navbar {
   protected readonly session = inject(SessionService);
-  private readonly routeur = inject(Router);
 
   protected readonly menu = computed(() => menuDe(this.session.role()));
   protected readonly estVisiteur = computed(() => this.session.role() === 'visiteur');
-  protected readonly estAdherent = computed(() => this.session.role() === 'adherent');
   protected readonly ouvert = signal(false);
 
-  protected readonly initiale = computed(() => {
-    const prenom = this.session.etiquette().split(' ')[0] ?? '';
-    return prenom ? prenom.charAt(0).toUpperCase() : '';
-  });
-
   constructor() {
-    this.routeur.events
-      .pipe(
+    inject(Router)
+      .events.pipe(
         filter((evenement) => evenement instanceof NavigationEnd),
         takeUntilDestroyed(),
       )
@@ -54,12 +45,6 @@ export class Navbar {
 
   protected fermer(): void {
     this.ouvert.set(false);
-  }
-
-  protected async seDeconnecter(): Promise<void> {
-    this.fermer();
-    await this.session.deconnecter();
-    await this.routeur.navigateByUrl(this.session.accueil());
   }
 
   protected estMobile(): boolean {

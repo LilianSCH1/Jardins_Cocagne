@@ -1,23 +1,45 @@
 @use '@angular/material' as mat;
 
+/*
+ * Thème « jardin vu du ciel » : l'application flotte sur l'imagerie satellite du
+ * jardin, dans des panneaux de verre vert sombre. Le citron vert marque l'action et
+ * la sélection, l'ambre signale ce qui demande de l'attention.
+ */
 :root {
-  --vert-fonce: #1d3b2a;
-  --vert-moyen: #2f6b4f;
-  --vert-clair: #dcebe0;
-  --fond-page: #eef0e9;
-  --surface: #ffffff;
-  --bordure: #e4e8e1;
-  --texte: #16241c;
-  --texte-doux: #64756a;
-  --navbar-largeur: 268px;
+  --fond: #0e1611;
+  --verre: rgba(17, 28, 21, 0.66);
+  --verre-fort: rgba(15, 24, 18, 0.84);
+  --verre-clair: rgba(255, 255, 255, 0.06);
+  --verre-survol: rgba(255, 255, 255, 0.1);
+  --bord: rgba(255, 255, 255, 0.09);
+  --bord-fort: rgba(255, 255, 255, 0.16);
+  --texte: #eef3e8;
+  --texte-doux: rgba(232, 240, 226, 0.64);
+  --texte-faible: rgba(232, 240, 226, 0.42);
+  --citron: #c8ec5a;
+  --citron-encre: #18220c;
+  --ambre: #f2a93b;
+  --ambre-encre: #2a1a04;
+  --surface-graphe: #18241c;
+  --rayon: 22px;
+  --rayon-petit: 14px;
+  --ombre: 0 18px 50px rgba(0, 0, 0, 0.35);
+  --flou: blur(18px) saturate(1.25);
+
+  --marge: 20px;
+  --haut-bar: 64px;
+  --menu-largeur: 212px;
+  --colonne-droite: 372px;
+  --rangee-bas: 248px;
 }
 
 html {
-  color-scheme: light;
+  color-scheme: dark;
   @include mat.theme(
     (
       color: (
         primary: mat.$green-palette,
+        theme-type: dark,
       ),
       typography: (
         plain-family: Inter,
@@ -37,60 +59,493 @@ body {
 body {
   font-family: Inter, system-ui, sans-serif;
   color: var(--texte);
-  background: var(--fond-page);
+  background: var(--fond);
   -webkit-font-smoothing: antialiased;
+  font-feature-settings:
+    'tnum' 1,
+    'cv11' 1;
 }
 
 .material-symbols-outlined {
-  font-variation-settings: 'wght' 300, 'opsz' 24;
+  font-variation-settings:
+    'wght' 300,
+    'opsz' 24;
 }
 
-.page {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100%;
-  padding: 0 16px;
-  box-sizing: border-box;
-  text-align: center;
+/* ---------- Panneau de verre, la brique de toute l'interface ---------- */
 
-  h1 {
-    margin: 0;
-    font-size: 1.75rem;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    color: var(--texte);
+.verre {
+  pointer-events: auto;
+  background: var(--verre);
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre);
+  backdrop-filter: var(--flou);
+  -webkit-backdrop-filter: var(--flou);
+  color: var(--texte);
+  box-sizing: border-box;
+}
+
+.verre__titre {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.verre__sous-titre {
+  margin: 0.15rem 0 0;
+  color: var(--texte-doux);
+  font-size: 0.76rem;
+}
+
+.pastille {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: var(--verre-clair);
+  border: 1px solid var(--bord);
+  color: var(--texte-doux);
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &--citron {
+    background: rgba(200, 236, 90, 0.14);
+    border-color: rgba(200, 236, 90, 0.3);
+    color: var(--citron);
+  }
+
+  &--ambre {
+    background: rgba(242, 169, 59, 0.14);
+    border-color: rgba(242, 169, 59, 0.32);
+    color: var(--ambre);
+  }
+
+  .mat-icon {
+    width: 14px;
+    height: 14px;
+    font-size: 14px;
   }
 }
 
-.navbar__compte-panneau {
-  min-width: 16rem;
+.bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0 1.1rem;
+  border: 1px solid var(--bord-fort);
+  border-radius: 999px;
+  background: var(--verre-clair);
+  color: var(--texte);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    transform 0.2s;
+
+  &:hover {
+    background: var(--verre-survol);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--citron);
+    outline-offset: 2px;
+  }
+
+  &--citron {
+    border-color: transparent;
+    background: var(--citron);
+    color: var(--citron-encre);
+
+    &:hover {
+      background: #d6f57a;
+    }
+  }
 }
 
-.navbar__compte-panneau .navbar__compte-entete {
+/*
+ * Page simple : un panneau de verre à droite, le jardin reste visible à gauche.
+ * `.page` est la classe des écrans existants ; `.page-panneau` celle des nouveaux.
+ */
+.page,
+.page-panneau {
+  pointer-events: auto;
+  background: var(--verre);
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre);
+  backdrop-filter: var(--flou);
+  -webkit-backdrop-filter: var(--flou);
+  color: var(--texte);
+  box-sizing: border-box;
+
+  position: absolute;
+  top: calc(var(--marge) + var(--haut-bar) + 12px);
+  right: var(--marge);
+  bottom: var(--marge);
+  width: min(var(--colonne-droite) + 40px, calc(100vw - var(--menu-largeur) - 4 * var(--marge)));
+  display: flex;
+  flex-direction: column;
+  padding: 1.35rem;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.page h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+@media (max-width: 900px) {
+  .page,
+  .page-panneau {
+    position: static;
+    width: auto;
+    overflow: visible;
+  }
+}
+
+/* ---------- Repères Leaflet (hors encapsulation Angular) ---------- */
+
+.leaflet-container {
+  background: var(--fond);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.leaflet-tile-pane {
+  filter: saturate(1.15) brightness(0.82) contrast(1.06);
+}
+
+.repere-hote {
+  background: none;
+  border: 0;
+}
+
+.repere {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transform: translate(-50%, calc(-100% + 6px));
+  cursor: pointer;
+}
+
+.repere__etiquette {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(14, 22, 17, 0.78);
+  border: 1px solid var(--bord-fort);
+  backdrop-filter: blur(10px);
+  color: var(--texte);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transition:
+    background 0.2s,
+    transform 0.2s;
+
+  i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--citron);
+    box-shadow: 0 0 0 3px rgba(200, 236, 90, 0.2);
+  }
+
+  b {
+    font-weight: 600;
+  }
+
+  em {
+    font-style: normal;
+    color: var(--texte-doux);
+
+    &::before {
+      content: '· ';
+    }
+  }
+}
+
+.repere__point {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid rgba(14, 22, 17, 0.7);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18);
+}
+
+.repere:hover .repere__etiquette {
+  transform: translateY(-2px);
+  background: rgba(14, 22, 17, 0.92);
+}
+
+.repere--base .repere__etiquette i,
+.repere--depot .repere__etiquette i {
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.2);
+}
+
+.repere--alerte .repere__etiquette {
+  background: var(--ambre);
+  border-color: transparent;
+  color: var(--ambre-encre);
+
+  i {
+    background: var(--ambre-encre);
+    box-shadow: none;
+  }
+
+  em {
+    color: var(--ambre-encre);
+  }
+}
+
+.repere--alerte .repere__point {
+  background: var(--ambre);
+}
+
+.repere--actif .repere__etiquette {
+  background: var(--citron);
+  border-color: transparent;
+  color: var(--citron-encre);
+
+  i {
+    background: var(--citron-encre);
+    box-shadow: none;
+  }
+
+  em {
+    color: var(--citron-encre);
+  }
+}
+
+.repere--actif .repere__point {
+  background: var(--citron);
+  animation: repere-pulse 1.8s ease-out infinite;
+}
+
+@keyframes repere-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(200, 236, 90, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 16px rgba(200, 236, 90, 0);
+  }
+}
+
+/* ---------- Menu de compte (Material, rendu en overlay) ---------- */
+
+.mat-mdc-menu-panel.compte-panneau {
+  min-width: 16rem;
+  background: var(--verre-fort);
+  border: 1px solid var(--bord);
+  border-radius: 18px;
+  backdrop-filter: var(--flou);
+}
+
+.compte-panneau .compte-entete {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
   padding: 0.7rem 1rem 0.55rem;
+
+  strong {
+    font-size: 0.86rem;
+    font-weight: 650;
+  }
+
+  span {
+    color: var(--texte-doux);
+    font-size: 0.72rem;
+  }
 }
 
-.navbar__compte-panneau .navbar__compte-entete strong {
-  font-size: 0.86rem;
-  font-weight: 650;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
-.navbar__compte-panneau .navbar__compte-entete span {
-  color: var(--texte-doux);
-  font-size: 0.72rem;
-}
+/* ---------- Contenu des pages en panneau ---------- */
 
-.navbar__compte-panneau .navbar__compte-demo {
-  margin-top: 0.25rem;
-  padding: 0.55rem 1rem 0.3rem;
-  border-top: 1px solid var(--bordure);
-  color: var(--texte-doux);
-  font-size: 0.64rem;
+.page-surtitre {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.6rem;
+  color: var(--citron);
+  font-size: 0.68rem;
   font-weight: 600;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+.page-titre {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.page-texte {
+  margin: 0.7rem 0 0;
+  color: var(--texte-doux);
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.page-section {
+  margin: 1.4rem 0 0.6rem;
+  color: var(--texte-faible);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.chiffres {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 1.2rem;
+
+  div {
+    padding: 0.75rem;
+    border-radius: var(--rayon-petit);
+    background: var(--verre-clair);
+    border: 1px solid var(--bord);
+  }
+
+  strong {
+    display: block;
+    font-size: 1.3rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  span {
+    color: var(--texte-doux);
+    font-size: 0.68rem;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.2rem;
+}
+
+.liste {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ligne {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon-petit);
+  background: var(--verre-clair);
+  color: var(--texte);
+  font: inherit;
+  text-align: left;
+  box-sizing: border-box;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+
+button.ligne {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--verre-survol);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--citron);
+    outline-offset: 1px;
+  }
+}
+
+.ligne--active {
+  border-color: rgba(200, 236, 90, 0.45);
+  background: rgba(200, 236, 90, 0.1);
+}
+
+.ligne__icone {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 11px;
+  background: rgba(200, 236, 90, 0.13);
+  color: var(--citron);
+
+  .mat-icon {
+    width: 19px;
+    height: 19px;
+    font-size: 19px;
+  }
+}
+
+.ligne__texte {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+
+  strong {
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+
+  span {
+    color: var(--texte-doux);
+    font-size: 0.72rem;
+  }
+}
+
+a.ligne {
+  text-decoration: none;
+
+  &:hover {
+    background: var(--verre-survol);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--citron);
+    outline-offset: 1px;
+  }
 }

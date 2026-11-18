@@ -60,8 +60,8 @@ describe('App', () => {
   it('affiche la navbar au visiteur', async () => {
     const vue = await afficher('visiteur');
 
-    expect(vue.querySelector('.navbar__marque')?.textContent).toContain('Jardins de Cocagne');
-    const connexion = vue.querySelector<HTMLAnchorElement>('a.navbar__connexion');
+    expect(vue.querySelector('.topbar__marque')?.textContent).toContain('Jardins de Cocagne');
+    const connexion = vue.querySelector<HTMLAnchorElement>('a.topbar__connexion');
     expect(connexion?.textContent).toContain('Se connecter');
     expect(connexion?.getAttribute('href')).toBe('/connexion');
   });
@@ -78,9 +78,9 @@ describe('App', () => {
     const vue = await afficher(role);
 
     expect(vue.querySelector('app-navbar .navbar')).not.toBeNull();
-    expect(vue.querySelector('app-navbar app-garden-background')).not.toBeNull();
-    expect(vue.querySelector('.navbar__marque')?.textContent).toContain('Jardins de Cocagne');
-    expect(vue.querySelector('.navbar__compte-nom')?.textContent).toContain(
+    expect(vue.querySelector('app-garden-map')).not.toBeNull();
+    expect(vue.querySelector('.topbar__marque')?.textContent).toContain('Jardins de Cocagne');
+    expect(vue.querySelector('.topbar__compte-nom')?.textContent).toContain(
       TestBed.inject(SessionService).etiquette(),
     );
   });
@@ -94,7 +94,7 @@ describe('App', () => {
   it('affiche le compte de l’adhérente dans la navbar', async () => {
     const vue = await afficher('adherent');
 
-    expect(vue.querySelector('.navbar__compte-nom')?.textContent).toContain('Claire');
+    expect(vue.querySelector('.topbar__compte-nom')?.textContent).toContain('Claire');
   });
 
   it('marque la page courante dans la navbar', async () => {
