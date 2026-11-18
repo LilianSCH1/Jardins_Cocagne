@@ -73,21 +73,24 @@ const jardins: Description[] = [
   },
 ];
 
-async function vider(tx: Transaction): Promise<void> {
-  await tx.livraison.deleteMany();
-  await tx.abonnement.deleteMany();
-  await tx.arretTournee.deleteMany();
-  await tx.tournee.deleteMany();
-  await tx.adhesion.deleteMany();
-  await tx.adherent.deleteMany();
-  await tx.session.deleteMany();
-  await tx.utilisateur.deleteMany();
-  await tx.depot.deleteMany();
-  await tx.produit.deleteMany();
-  await tx.typeAdhesion.deleteMany();
-  await tx.categorieClient.deleteMany();
-  await tx.fermeture.deleteMany();
-  await tx.saison.deleteMany();
+// Filtre explicite : le compte propriétaire peut échapper à RLS (superutilisateur),
+// un deleteMany sans filtre viderait alors les autres jardins.
+async function vider(tx: Transaction, jardinId: string): Promise<void> {
+  const ici = { where: { jardinId } };
+  await tx.livraison.deleteMany(ici);
+  await tx.abonnement.deleteMany(ici);
+  await tx.arretTournee.deleteMany(ici);
+  await tx.tournee.deleteMany(ici);
+  await tx.adhesion.deleteMany(ici);
+  await tx.adherent.deleteMany(ici);
+  await tx.session.deleteMany(ici);
+  await tx.utilisateur.deleteMany(ici);
+  await tx.depot.deleteMany(ici);
+  await tx.produit.deleteMany(ici);
+  await tx.typeAdhesion.deleteMany(ici);
+  await tx.categorieClient.deleteMany(ici);
+  await tx.fermeture.deleteMany(ici);
+  await tx.saison.deleteMany(ici);
 }
 
 for (const { roles, adherents, depots, ...fiche } of jardins) {
@@ -98,7 +101,7 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
   });
 
   await dansJardin(prisma, jardin.id, async (tx) => {
-    await vider(tx);
+    await vider(tx, jardin.id);
     const jardinId = jardin.id;
 
     for (const role of roles) {
@@ -113,7 +116,9 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
         },
       });
     }
-    const compteAdherent = await tx.utilisateur.findFirst({ where: { role: 'adherent' } });
+    const compteAdherent = await tx.utilisateur.findFirst({
+      where: { jardinId, role: 'adherent' },
+    });
 
     const saison = await tx.saison.create({
       data: { jardinId, nom: '2027', debut: new Date('2027-01-04'), fin: new Date('2027-12-17') },

@@ -21,10 +21,10 @@ git clone https://github.com/LilianSCH1/Jardins_Cocagne.git
 cd Jardins_Cocagne
 nvm use
 npm ci
-cp .env.example .env                   # choisir POSTGRES_PASSWORD
-cp apps/api/.env.example apps/api/.env # reporter le mot de passe dans les deux URL
+cp .env.example .env                   # choisir POSTGRES_PASSWORD et APP_DB_PASSWORD
+cp apps/api/.env.example apps/api/.env # reporter les deux mots de passe
 docker compose up -d base cache        # PostgreSQL 18 et Redis
-npm run prisma:deploy --workspace @cocagne/api
+npm run db:migrer --workspace @cocagne/api # migrations + compte cocagne_api
 npm run seed --workspace @cocagne/api
 npm run dev:api
 npm start
@@ -52,15 +52,37 @@ Depuis la racine :
 
 Dans `apps/api` (`npm run <script> --workspace @cocagne/api`) :
 
-| Commande         | Effet                                                    |
-| ---------------- | -------------------------------------------------------- |
-| `prisma:migrate` | Crée une migration à partir de `prisma/schema.prisma`    |
-| `prisma:deploy`  | Applique les migrations existantes                       |
-| `seed`           | Charge les jardins de démonstration (Thaon, Angers)      |
-| `test:ci`        | Tests Vitest + Supertest sur la base `DATABASE_URL_TEST` |
+| Commande                         | Effet                                                    |
+| -------------------------------- | -------------------------------------------------------- |
+| `db:nouvelle-migration -- <nom>` | Crée une migration à partir de `prisma/schema.prisma`    |
+| `db:migrer`                      | Applique les migrations et crée le compte `cocagne_api`  |
+| `seed`                           | Charge les jardins de démonstration (Thaon, Angers)      |
+| `test:ci`                        | Tests Vitest + Supertest sur la base `DATABASE_URL_TEST` |
 
 Les tests de l'API tournent sur une base dédiée (`cocagne_test`), migrée automatiquement
 avant chaque lancement ; ils ne touchent jamais la base de développement.
+
+### Comptes de base de données et isolation des jardins
+
+| Variable             | Compte        | Usage                                             |
+| -------------------- | ------------- | ------------------------------------------------- |
+| `DATABASE_URL_ADMIN` | propriétaire  | migrations et jeu de données, jamais l'API        |
+| `DATABASE_URL`       | `cocagne_api` | l'API, soumise aux politiques RLS                 |
+| `APP_DB_PASSWORD`    | `cocagne_api` | mot de passe posé par `db:migrer`, hors migration |
+
+Chaque table métier porte `jardin_id`. L'API ouvre une transaction par requête et y fixe
+`app.jardin_id` (`dansJardin`) : PostgreSQL ne laisse alors voir et écrire que les lignes
+de ce jardin. L'API refuse de démarrer avec un compte superutilisateur ou `BYPASSRLS`.
+Le jardin vient du sous-domaine (`thaon.exemple.fr`), sinon de l'en-tête `X-Jardin`,
+sinon de `JARDIN_PAR_DEFAUT` en développement. Le compte propriétaire échappe à RLS :
+dans le jeu de données et les scripts, toujours filtrer explicitement sur `jardinId`.
+
+### Connexion
+
+Le jeu de données crée un compte par rôle, `<role>@thaon.test` (direction, salarie,
+benevole, livreur, adherent), avec le mot de passe de développement défini dans
+`apps/api/prisma/seed.ts`. La session est un cookie httpOnly ; après 5 échecs, le compte
+est bloqué 15 minutes.
 
 ## Devcontainer
 

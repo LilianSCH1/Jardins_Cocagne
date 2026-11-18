@@ -17,10 +17,10 @@ une base PostgreSQL partagée par tous les jardins du réseau.
 ```bash
 nvm use
 npm ci
-cp .env.example .env                   # choisir POSTGRES_PASSWORD
-cp apps/api/.env.example apps/api/.env # reporter le mot de passe
+cp .env.example .env                   # choisir POSTGRES_PASSWORD et APP_DB_PASSWORD
+cp apps/api/.env.example apps/api/.env # reporter les deux mots de passe
 docker compose up -d base cache
-npm run prisma:deploy --workspace @cocagne/api
+npm run db:migrer --workspace @cocagne/api # migrations + compte cocagne_api
 npm run seed --workspace @cocagne/api
 npm run dev:api                        # API sur http://localhost:3000
 npm start                              # interface sur http://localhost:4200
