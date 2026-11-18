@@ -8,11 +8,15 @@
     "NG_CLI_ANALYTICS": "false"
   },
   "postCreateCommand": "npm ci --no-audit --no-fund",
-  "forwardPorts": [4200, 8080],
+  "forwardPorts": [4200, 3000, 8080],
   "portsAttributes": {
     "4200": {
       "label": "Angular",
       "onAutoForward": "openPreview"
+    },
+    "3000": {
+      "label": "API Express",
+      "onAutoForward": "silent"
     },
     "8080": {
       "label": "Conteneur Nginx",

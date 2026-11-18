@@ -1,6 +1,16 @@
 # <img src="docs/assets/icons/sun.svg" width="30" height="30" alt="" /> Jardins de Cocagne
 
-Application web Angular de découverte et de gestion du réseau. Projet SAE.
+Plateforme de gestion des Jardins de Cocagne : une interface Angular, une API Express et
+une base PostgreSQL partagée par tous les jardins du réseau.
+
+## Structure du dépôt
+
+| Dossier           | Contenu                                                            |
+| ----------------- | ------------------------------------------------------------------ |
+| `apps/web`        | Interface Angular (gestion, espace adhérent, appli livreur)        |
+| `apps/api`        | API Express 5, Prisma et PostgreSQL                                |
+| `apps/optim`      | Service Python de composition des paniers (module optionnel)       |
+| `packages/shared` | Contrat d'API : types et schémas Zod partagés par l'API et l'écran |
 
 Angular 21 · Node.js 24 · TypeScript 5.9 · Angular Material · Vitest · Docker
 
@@ -28,60 +38,27 @@ git clone https://github.com/LilianSCH1/Jardins_Cocagne.git
 cd Jardins_Cocagne
 nvm use
 npm ci
-npm start
+cp .env.example .env                   # choisir POSTGRES_PASSWORD et APP_DB_PASSWORD
+cp apps/api/.env.example apps/api/.env # reporter les deux mots de passe
+docker compose up -d base cache
+npm run db:migrer --workspace @cocagne/api # migrations + compte cocagne_api
+npm run seed --workspace @cocagne/api
+npm run dev:api                        # API sur http://localhost:3000
+npm start                              # interface sur http://localhost:4200
 ```
 
-Application sur `http://localhost:4200`. Aucun secret ni variable d'environnement requis.
+Tout l'environnement peut aussi tourner dans Docker : `docker compose up --build`, puis
+`http://localhost:8080`.
 
-## <img src="docs/assets/icons/user-group.svg" width="22" height="22" alt="" /> Rôles
-
-`visiteur` → `/a_propos` · `adhérent` → `/adherent` · `livreur` → `/tournee`
-
-`bénévole`, `salarié`, `direction`, `réseau` → `/gestion` · `partenaire` → `/api`
-
-Le menu de compte permet de changer de rôle pour tester chaque parcours.
-
-## <img src="docs/assets/icons/command-line.svg" width="22" height="22" alt="" /> Scripts
-
-- `npm start` : serveur de développement sur le port 4200.
-- `npm run build` : build de production dans `dist/jardins-cocagne/browser`.
-- `npm run test:ci` : tests Vitest sans surveillance.
-- `npm run format:check` : vérifie le formatage de l'infrastructure.
-
-## <img src="docs/assets/icons/cube.svg" width="22" height="22" alt="" /> Docker
+## Vérifications
 
 ```bash
-docker compose up --build
+npm run lint
+npm run test:ci
+npm run build
 ```
 
-Application sur `http://localhost:8080`. Healthcheck : `/healthz`.
-
-```bash
-docker pull ghcr.io/liliansch1/jardins_cocagne:latest
-docker run --rm -p 8080:8080 ghcr.io/liliansch1/jardins_cocagne:latest
-```
-
-## <img src="docs/assets/icons/shield-check.svg" width="22" height="22" alt="" /> CI/CD
-
-GitHub Actions vérifie l'audit de production, le formatage, les tests et le build.
-La CD publie l'image sur GHCR depuis `main` et les tags `vX.Y.Z`, avec provenance et SBOM.
-Dependabot et une maintenance hebdomadaire suivent les dépendances.
-
-## <img src="docs/assets/icons/book-open.svg" width="22" height="22" alt="" /> Documentation
-
-- [Guide de développement](docs/DEVELOPMENT.md) : installation, scripts, devcontainer, conventions.
-- [CI/CD et sécurité](docs/CI-CD.md) : workflows, GHCR, Dependabot, limites GitHub.
-- [SETUP.md](SETUP.md) : historique de création du projet.
-
-## <img src="docs/assets/icons/users.svg" width="22" height="22" alt="" /> Contribution
-
-Branches : `main`, `dev`, `feature/*`, `fix/*`, `hotfix/*`, `chore/*`.
-Commits : `feat:`, `fix:`, `core:`, `docs:`, `test:`, `ci:`, `build:`, `chore:`.
-Pull request : CI obligatoire. Documentation JSDoc/TSDoc (`@author`, `@param`, `@returns`),
-sans commentaire d'implémentation.
-
-## Licence
-
-Projet pédagogique SAE. Aucune licence open source déclarée.
-
-Icônes [Heroicons](https://heroicons.com) (MIT).
+| Document                                      | Contenu                                                                          |
+| --------------------------------------------- | -------------------------------------------------------------------------------- |
+| [Guide de développement](docs/DEVELOPMENT.md) | Installation, scripts, devcontainer, Docker, branches et conventions             |
+| [CI/CD et sécurité](docs/CI-CD.md)            | Workflows GitHub Actions, livraison GHCR, Dependabot, sécurité et limites GitHub |

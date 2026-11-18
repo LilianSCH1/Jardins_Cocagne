@@ -1,0 +1,44 @@
+.connexion__carte {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+
+  h1 {
+    margin: 0;
+  }
+
+  button[type='submit'] {
+    height: 2.75rem;
+    margin-top: 0.5rem;
+    border-radius: 999px;
+    background: var(--citron);
+    color: var(--citron-encre);
+    font-weight: 600;
+  }
+}
+
+.connexion__intro {
+  margin: 0.4rem 0 1.2rem;
+  color: var(--texte-doux);
+  font-size: 0.86rem;
+}
+
+.connexion__erreur {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem;
+  border: 1px solid rgba(242, 169, 59, 0.32);
+  border-radius: var(--rayon-petit);
+  background: rgba(242, 169, 59, 0.14);
+  color: var(--ambre);
+  font-size: 0.84rem;
+
+  mat-icon {
+    flex: none;
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+  }
+}

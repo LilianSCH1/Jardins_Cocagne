@@ -1,0 +1,55 @@
+<button
+  type="button"
+  class="navbar__bouton verre"
+  (click)="basculer()"
+  [attr.aria-expanded]="ouvert()"
+  aria-controls="navbar"
+  [attr.aria-label]="ouvert() ? 'Fermer le menu' : 'Ouvrir le menu'"
+>
+  <mat-icon aria-hidden="true">{{ ouvert() ? 'close' : 'menu' }}</mat-icon>
+</button>
+
+<div
+  class="navbar__voile"
+  [class.navbar__voile--visible]="ouvert()"
+  (click)="fermer()"
+  aria-hidden="true"
+></div>
+
+<aside
+  id="navbar"
+  class="navbar verre"
+  [class.navbar--ouvert]="ouvert()"
+  [attr.aria-hidden]="estMobile() && !ouvert() ? 'true' : null"
+  [attr.inert]="estMobile() && !ouvert() ? '' : null"
+>
+  <div class="navbar__section">
+    <span>{{ menu().titre }}</span>
+  </div>
+
+  <nav class="navbar__nav" aria-label="Navigation principale">
+    @for (lien of menu().entrees; track lien.chemin + lien.libelle; let i = $index) {
+      <a
+        class="navbar__lien"
+        [class.navbar__lien--cta]="estVisiteur() && lien.chemin === '/adherent'"
+        [style.--i]="i"
+        [routerLink]="lien.chemin"
+        routerLinkActive="navbar__lien--actif"
+        [routerLinkActiveOptions]="{ exact: true }"
+        ariaCurrentWhenActive="page"
+        (click)="fermer()"
+      >
+        <mat-icon aria-hidden="true">{{ lien.icone }}</mat-icon>
+        <span>{{ lien.libelle }}</span>
+      </a>
+    }
+  </nav>
+
+  <div class="navbar__pied">
+    <div class="navbar__reseau">
+      <span class="navbar__reseau-point" aria-hidden="true"></span>
+      <span>Réseau Cocagne · {{ session.jardin() }}</span>
+    </div>
+    <small class="navbar__credit">Imagerie © Esri, Maxar, Earthstar Geographics</small>
+  </div>
+</aside>

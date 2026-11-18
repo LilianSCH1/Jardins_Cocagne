@@ -1,0 +1,12 @@
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: #0e1611;
+}
+
+.carte {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 45% 40%, #2c4a2a 0, #142417 55%, #0e1611 100%);
+}

@@ -29,10 +29,30 @@ env:
 
 jobs:
   verify:
-    name: 🧪 Tests, build et audit
+    name: 🧪 Lint, tests, build et audit
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
+      - name: 🔑 Générer les mots de passe de la base jetable
+        # Tirés au hasard à chaque exécution : aucun mot de passe n'est écrit dans le dépôt.
+        run: |
+          for nom in POSTGRES_PASSWORD APP_DB_PASSWORD TEST_MOT_DE_PASSE; do
+            valeur=$(openssl rand -hex 24)
+            echo "::add-mask::$valeur"
+            echo "$nom=$valeur" >> "$GITHUB_ENV"
+          done
+      - name: 🐘 Démarrer PostgreSQL de test
+        run: |
+          docker run --detach --name base --publish 5432:5432 \
+            -e POSTGRES_DB=cocagne_test -e POSTGRES_USER=cocagne -e POSTGRES_PASSWORD \
+            postgres:18.1-alpine
+          for _ in $(seq 1 30); do
+            docker exec base pg_isready -U cocagne -d cocagne_test && break
+            sleep 1
+          done
+          url="postgresql://cocagne:$POSTGRES_PASSWORD@localhost:5432/cocagne_test"
+          echo "DATABASE_URL_ADMIN=$url" >> "$GITHUB_ENV"
+          echo "DATABASE_URL_TEST=$url" >> "$GITHUB_ENV"
       - name: 📥 Récupérer le dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -47,9 +67,18 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: 📦 Installer les dépendances
         run: npm ci --no-audit --no-fund
+      - name: 🔎 Lint
+        run: npm run lint
       - name: 🎨 Vérifier le formatage de l'infrastructure
         run: npm run format:check
-      - name: 🧪 Lancer les tests
-        run: npm run test:ci
-      - name: 🏗️ Compiler l'application
+      - name: 🐘 Appliquer les migrations sur une base vierge
+        run: npm run db:migrer --workspace @cocagne/api
+      - name: 🛡️ Tester l'isolation des jardins (RLS)
+        working-directory: apps/api
+        run: npx vitest run tests/isolation.test.ts
+      - name: 🧪 Tests de l'API (PostgreSQL)
+        run: npm run test:ci --workspace @cocagne/api
+      - name: 🧪 Tests de l'interface
+        run: npm run test:ci --workspace @cocagne/web
+      - name: 🏗️ Compiler le paquet partagé, l'API et l'interface
         run: npm run build
