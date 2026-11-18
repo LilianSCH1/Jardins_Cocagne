@@ -1,0 +1,92 @@
+<header class="topbar">
+  <a
+    class="topbar__marque"
+    [routerLink]="session.accueil()"
+    aria-label="Jardins de Cocagne, accueil"
+  >
+    <span class="topbar__logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M16 3C8.8 7.4 5.5 13.2 5.5 19.2c0 4.5 2.9 7.3 6.9 7.3 6.3 0 12-6.1 14.5-16.5-4.2 1.4-7.8 4-10.4 7.4.6-4.6.5-9.2-.5-14.4Z"
+          fill="currentColor"
+        />
+      </svg>
+    </span>
+    <span class="topbar__nom" aria-hidden="true">Cocagne<span class="topbar__point">.</span></span>
+    <span class="topbar__visuellement-cache">Jardins de Cocagne</span>
+  </a>
+
+  <div class="topbar__droite">
+    @if (estVisiteur() && session.estDemo()) {
+      <button
+        type="button"
+        class="topbar__connexion bouton bouton--citron"
+        [matMenuTriggerFor]="demo"
+        aria-haspopup="menu"
+      >
+        Voir en tant que…
+      </button>
+    } @else if (estVisiteur()) {
+      <a class="topbar__connexion bouton bouton--citron" routerLink="/connexion">Se connecter</a>
+    } @else {
+      <button
+        type="button"
+        class="topbar__compte verre"
+        [matMenuTriggerFor]="compte"
+        [attr.aria-label]="'Mon compte : ' + session.etiquette()"
+        aria-haspopup="menu"
+      >
+        <span class="topbar__avatar" aria-hidden="true">{{ initiale() }}</span>
+        <span class="topbar__compte-texte">
+          <strong class="topbar__compte-nom">{{ session.etiquette() }}</strong>
+          <small>Jardin de {{ session.jardin() }}</small>
+        </span>
+        <mat-icon aria-hidden="true">expand_more</mat-icon>
+      </button>
+    }
+  </div>
+</header>
+
+<mat-menu #compte="matMenu" class="compte-panneau" xPosition="before">
+  <div class="compte-entete">
+    <strong>{{ session.etiquette() }}</strong>
+    <span>{{ session.jardin() }} · {{ menu().titre }}</span>
+  </div>
+  @if (estAdherent()) {
+    <a mat-menu-item routerLink="/adherent">
+      <mat-icon aria-hidden="true">person</mat-icon>
+      <span>Mon espace</span>
+    </a>
+    <a mat-menu-item routerLink="/factures">
+      <mat-icon aria-hidden="true">receipt_long</mat-icon>
+      <span>Mes factures</span>
+    </a>
+  }
+  @if (session.estDemo()) {
+    <button mat-menu-item [matMenuTriggerFor]="demo">
+      <mat-icon aria-hidden="true">switch_account</mat-icon>
+      <span>Voir en tant que…</span>
+    </button>
+  } @else {
+    <button mat-menu-item (click)="seDeconnecter()">
+      <mat-icon aria-hidden="true">logout</mat-icon>
+      <span>Se déconnecter</span>
+    </button>
+  }
+</mat-menu>
+
+<mat-menu #demo="matMenu" xPosition="before">
+  @for (role of session.rolesDemo(); track role) {
+    <button
+      mat-menu-item
+      class="demo-role"
+      [attr.aria-current]="role === session.role() ? 'true' : null"
+      (click)="voirEnTantQue(role)"
+    >
+      <mat-icon aria-hidden="true">{{
+        role === session.role() ? 'radio_button_checked' : 'radio_button_unchecked'
+      }}</mat-icon>
+      <span>{{ role === 'visiteur' ? 'Visiteur' : 'Compte ' + libelleRole(role) }}</span>
+    </button>
+  }
+</mat-menu>

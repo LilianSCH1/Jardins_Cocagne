@@ -1,14 +1,94 @@
 name: jardins-cocagne
 
+# Environnement de développement complet : docker compose up --build
+# Les mots de passe viennent du fichier .env (copier .env.example), jamais d'ici.
+# Pour ne lancer que la base et Redis : docker compose up -d base cache
+
 services:
+  base:
+    image: postgres:18.1-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cocagne}
+      POSTGRES_USER: ${POSTGRES_USER:-cocagne}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - donnees-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  cache:
+    image: redis:8.2.2-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    ports:
+      - '127.0.0.1:6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Applique les migrations avec le compte propriétaire, crée le compte cocagne_api,
+  # puis s'arrête. L'API ne démarre qu'après sa réussite.
+  migrations:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: ghcr.io/liliansch1/jardins_cocagne-api:local
+    command: ['node', 'dist/outils/base.js']
+    environment:
+      DATABASE_URL_ADMIN: postgresql://${POSTGRES_USER:-cocagne}:${POSTGRES_PASSWORD}@base:5432/${POSTGRES_DB:-cocagne}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Définir APP_DB_PASSWORD dans .env}
+    depends_on:
+      base:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    image: ghcr.io/liliansch1/jardins_cocagne-api:local
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Compte soumis à l'isolation des jardins (RLS) ; l'API refuse un superutilisateur.
+      DATABASE_URL: postgresql://cocagne_api:${APP_DB_PASSWORD}@base:5432/${POSTGRES_DB:-cocagne}
+      # Sans sous-domaine en local, toutes les requêtes visent Thaon.
+      JARDIN_PAR_DEFAUT: ${JARDIN_PAR_DEFAUT:-thaon}
+      # Rendus notés : chaque rôle s'ouvre sans mot de passe. Mettre false hors démonstration.
+      ACCES_DEMO: ${ACCES_DEMO:-true}
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
   web:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: apps/web/Dockerfile
     image: ghcr.io/liliansch1/jardins_cocagne:local
     ports:
       - '8080:8080'
     restart: unless-stopped
+    depends_on:
+      - api
     read_only: true
     tmpfs:
       - /tmp:mode=1777,size=64m
@@ -24,3 +104,6 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+
+volumes:
+  donnees-postgres:
