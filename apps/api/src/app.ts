@@ -17,6 +17,8 @@ export interface Dependances {
   readonly jardinParDefaut?: string;
   readonly cookieSecurise?: boolean;
   readonly limiteConnexions?: number;
+  /** Ouvre `/auth/demo` : essai de chaque rôle sans mot de passe (voir `OptionsAuth`). */
+  readonly accesDemo?: boolean;
 }
 
 export const VERSION_API = '0.2.0';
@@ -31,6 +33,7 @@ export function creerApp({
   jardinParDefaut,
   cookieSecurise = false,
   limiteConnexions = 10,
+  accesDemo = false,
 }: Dependances): Express {
   const app = express();
 
@@ -56,7 +59,7 @@ export function creerApp({
   // Tout le reste s'adresse à un jardin, et éventuellement à une personne connectée.
   const parJardin = Router();
   parJardin.use(resoudreJardin(prisma, jardinParDefaut), authentifier(prisma));
-  parJardin.use('/auth', routesAuth(prisma, { cookieSecurise, limiteConnexions }));
+  parJardin.use('/auth', routesAuth(prisma, { cookieSecurise, limiteConnexions, accesDemo }));
   parJardin.use('/adherents', routesAdherents(prisma));
   app.use('/api/v1', parJardin);
 

@@ -4,9 +4,14 @@ import { MatMenuModule } from '@angular/material/menu';
 import { Router, RouterLink } from '@angular/router';
 
 import { menuDe } from '../../core/navigation';
-import { SessionService } from '../../core/session';
+import { SessionService, libelleRole, type Role } from '../../core/session';
 
-/** Barre du haut : marque et compte de la personne connectée. */
+/**
+ * Barre du haut : marque et compte de la personne connectée.
+ *
+ * En démonstration (rendus notés), la connexion disparaît : un menu « Voir en tant
+ * que » passe d'un rôle à l'autre sans mot de passe.
+ */
 @Component({
   selector: 'app-topbar',
   imports: [RouterLink, MatIconModule, MatMenuModule],
@@ -25,6 +30,14 @@ export class Topbar {
     const prenom = this.session.utilisateur()?.prenom ?? '';
     return prenom ? prenom.charAt(0).toUpperCase() : '';
   });
+
+  protected readonly libelleRole = libelleRole;
+
+  protected async voirEnTantQue(role: Role): Promise<void> {
+    if (await this.session.essayer(role)) {
+      await this.routeur.navigateByUrl(this.session.accueil());
+    }
+  }
 
   protected async seDeconnecter(): Promise<void> {
     await this.session.deconnecter();

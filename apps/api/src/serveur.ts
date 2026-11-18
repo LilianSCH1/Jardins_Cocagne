@@ -21,8 +21,12 @@ const serveur = creerApp({
   jardinParDefaut: config.JARDIN_PAR_DEFAUT,
   cookieSecurise: config.NODE_ENV === 'production',
   limiteConnexions: config.LIMITE_CONNEXIONS,
+  accesDemo: config.ACCES_DEMO,
 }).listen(config.PORT, () => {
   journal.info(`API prête sur http://localhost:${config.PORT}/api/sante`);
+  if (config.ACCES_DEMO) {
+    journal.warn('Accès de démonstration actif : chaque rôle est ouvert sans mot de passe.');
+  }
 });
 
 async function arreter(signal: string): Promise<void> {

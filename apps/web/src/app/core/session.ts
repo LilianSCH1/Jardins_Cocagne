@@ -1,6 +1,12 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { Reponse, ReponseErreur, UtilisateurConnecte } from '@cocagne/shared';
+import type {
+  Reponse,
+  ReponseErreur,
+  RoleApi,
+  RolesDemo,
+  UtilisateurConnecte,
+} from '@cocagne/shared';
 import { firstValueFrom } from 'rxjs';
 
 /**
@@ -46,8 +52,19 @@ const ACCUEILS: Readonly<Record<Role, string>> = {
   partenaire: '/api',
 };
 
+/** Rôle ouvert d'office en démonstration : celui qui voit le plus d'écrans. */
+const ROLE_DEMO_PAR_DEFAUT: RoleApi = 'direction';
+/** Retenu le temps de l'onglet : la personne a choisi de rester visiteur. */
+const CLE_VISITEUR = 'cocagne-demo-visiteur';
+
+/** Libellé d'un rôle, par exemple « bénévole ». */
+export function libelleRole(role: Role): string {
+  return LIBELLES[role];
+}
+
 /** Résultat d'une tentative de connexion : rien en cas de succès, sinon le message à afficher. */
-export type ResultatConnexion = { readonly ok: true } | { readonly ok: false; readonly message: string };
+export type ResultatConnexion =
+  { readonly ok: true } | { readonly ok: false; readonly message: string };
 
 /**
  * Session de l'interface : la personne connectée, lue dans l'API.
@@ -76,21 +93,69 @@ export class SessionService {
   /** Texte de l'en-tête, par exemple « Claire (adhérent) ». */
   readonly etiquette = computed(() => {
     const utilisateur = this.utilisateur();
-    return utilisateur ? `${utilisateur.prenom} (${LIBELLES[utilisateur.role]})` : LIBELLES.visiteur;
+    return utilisateur
+      ? `${utilisateur.prenom} (${LIBELLES[utilisateur.role]})`
+      : LIBELLES.visiteur;
   });
 
   /** Écran d'accueil du rôle actif, ouvert après la connexion. */
   readonly accueil = computed(() => ACCUEILS[this.role()]);
 
-  /** Lit la session ouverte, au démarrage de l'application. Ne lève jamais. */
+  private readonly rolesDemoInterne = signal<readonly Role[]>([]);
+
+  /**
+   * Rôles qu'on peut essayer sans mot de passe, visiteur compris ; vide si l'API
+   * n'a pas l'accès de démonstration. L'interface remplace alors la connexion par
+   * un choix de rôle.
+   */
+  readonly rolesDemo = this.rolesDemoInterne.asReadonly();
+
+  /** Vrai quand l'accès de démonstration remplace la connexion. */
+  readonly estDemo = computed(() => this.rolesDemo().length > 0);
+
+  /**
+   * Lit la session ouverte, au démarrage de l'application. Ne lève jamais.
+   *
+   * En démonstration, sans session ouverte, ouvre celle de la direction : on arrive
+   * directement dans l'application, sans écran de connexion.
+   */
   async charger(): Promise<void> {
+    const [moi, demo] = await Promise.all([
+      this.lire<Utilisateur>('/api/v1/auth/moi'),
+      this.lire<RolesDemo>('/api/v1/auth/demo'),
+    ]);
+    this.utilisateurInterne.set(moi ?? null);
+    this.rolesDemoInterne.set(demo ? ['visiteur', ...demo.roles] : []);
+
+    if (!moi && demo?.roles.includes(ROLE_DEMO_PAR_DEFAUT) && !resteVisiteur()) {
+      await this.essayer(ROLE_DEMO_PAR_DEFAUT);
+    }
+  }
+
+  /** Démonstration : passe au rôle choisi, sans mot de passe. Renvoie vrai si c'est fait. */
+  async essayer(role: Role): Promise<boolean> {
+    if (role === 'visiteur') {
+      retenirVisiteur(true);
+      await this.deconnecter().catch(() => undefined);
+      return true;
+    }
     try {
       const reponse = await firstValueFrom(
-        this.http.get<Reponse<Utilisateur>>('/api/v1/auth/moi'),
+        this.http.post<Reponse<Utilisateur>>('/api/v1/auth/demo', { role }),
       );
+      retenirVisiteur(false);
       this.utilisateurInterne.set(reponse.donnees);
+      return true;
     } catch {
-      this.utilisateurInterne.set(null);
+      return false;
+    }
+  }
+
+  private async lire<T>(url: string): Promise<T | undefined> {
+    try {
+      return (await firstValueFrom(this.http.get<Reponse<T>>(url))).donnees;
+    } catch {
+      return undefined;
     }
   }
 
@@ -117,6 +182,23 @@ export class SessionService {
   /** Ouvre une session déjà vérifiée (tests, ou réponse de connexion). */
   ouvrir(utilisateur: Utilisateur | null): void {
     this.utilisateurInterne.set(utilisateur);
+  }
+}
+
+function resteVisiteur(): boolean {
+  try {
+    return sessionStorage.getItem(CLE_VISITEUR) === 'oui';
+  } catch {
+    return false;
+  }
+}
+
+function retenirVisiteur(oui: boolean): void {
+  try {
+    if (oui) sessionStorage.setItem(CLE_VISITEUR, 'oui');
+    else sessionStorage.removeItem(CLE_VISITEUR);
+  } catch {
+    // Stockage indisponible (navigation privée) : le choix vaut jusqu'au rechargement.
   }
 }
 

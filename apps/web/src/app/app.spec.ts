@@ -319,3 +319,91 @@ describe('Connexion', () => {
     TestBed.inject(HttpTestingController).expectNone('/api/v1/auth/connexion');
   });
 });
+
+describe('Accès de démonstration', () => {
+  beforeEach(async () => {
+    sessionStorage.clear();
+    await TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+  });
+
+  const tousLesRoles = ['direction', 'salarie', 'benevole', 'livreur', 'adherent'];
+
+  /** Démarre la session comme au lancement, l'API répondant `demo` sur /auth/demo. */
+  async function demarrer(demo: boolean): Promise<SessionService> {
+    const session = TestBed.inject(SessionService);
+    const http = TestBed.inject(HttpTestingController);
+    const chargement = session.charger();
+    http
+      .expectOne('/api/v1/auth/moi')
+      .flush({ erreur: { code: 'non_connecte', message: '' } }, { status: 401, statusText: '' });
+    const roles = http.expectOne('/api/v1/auth/demo');
+    if (demo) roles.flush({ donnees: { roles: tousLesRoles } });
+    else roles.flush({}, { status: 404, statusText: 'Not Found' });
+    await Promise.resolve();
+    await new Promise((fin) => setTimeout(fin));
+    if (demo) {
+      const ouverture = http.expectOne('/api/v1/auth/demo');
+      expect(ouverture.request.method).toBe('POST');
+      expect(ouverture.request.body).toEqual({ role: 'direction' });
+      ouverture.flush({ donnees: utilisateur('direction') });
+    }
+    await chargement;
+    return session;
+  }
+
+  it("ouvre d'office la session de la direction, sans écran de connexion", async () => {
+    const session = await demarrer(true);
+
+    expect(session.role()).toBe('direction');
+    expect(session.rolesDemo()).toEqual(['visiteur', ...tousLesRoles]);
+  });
+
+  it("reste un visiteur ordinaire quand l'API n'a pas la démonstration", async () => {
+    const session = await demarrer(false);
+
+    expect(session.role()).toBe('visiteur');
+    expect(session.estDemo()).toBe(false);
+    TestBed.inject(HttpTestingController).expectNone('/api/v1/auth/demo');
+  });
+
+  it('remplace « Se connecter » par le choix du rôle', async () => {
+    const session = await demarrer(true);
+    session.ouvrir(null);
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const vue = fixture.nativeElement as HTMLElement;
+
+    expect(vue.querySelector('a.topbar__connexion')).toBeNull();
+    expect(vue.querySelector('button.topbar__connexion')?.textContent).toContain(
+      'Voir en tant que',
+    );
+  });
+
+  it('passe au livreur sans mot de passe', async () => {
+    const session = await demarrer(true);
+
+    const passage = session.essayer('livreur');
+    const requete = TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/demo');
+    expect(requete.request.body).toEqual({ role: 'livreur' });
+    requete.flush({ donnees: utilisateur('livreur') });
+
+    expect(await passage).toBe(true);
+    expect(session.role()).toBe('livreur');
+  });
+
+  it("n'affiche pas l'écran de connexion", async () => {
+    await demarrer(true);
+    const harnais = await RouterTestingHarness.create();
+
+    await harnais.navigateByUrl('/connexion');
+
+    expect(TestBed.inject(Router).url).toBe('/gestion');
+  });
+});

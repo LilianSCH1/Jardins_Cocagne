@@ -66,6 +66,8 @@ services:
       DATABASE_URL: postgresql://cocagne_api:${APP_DB_PASSWORD}@base:5432/${POSTGRES_DB:-cocagne}
       # Sans sous-domaine en local, toutes les requêtes visent Thaon.
       JARDIN_PAR_DEFAUT: ${JARDIN_PAR_DEFAUT:-thaon}
+      # Rendus notés : chaque rôle s'ouvre sans mot de passe. Mettre false hors démonstration.
+      ACCES_DEMO: ${ACCES_DEMO:-true}
     depends_on:
       migrations:
         condition: service_completed_successfully

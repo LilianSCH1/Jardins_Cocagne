@@ -17,7 +17,16 @@
   </a>
 
   <div class="topbar__droite">
-    @if (estVisiteur()) {
+    @if (estVisiteur() && session.estDemo()) {
+      <button
+        type="button"
+        class="topbar__connexion bouton bouton--citron"
+        [matMenuTriggerFor]="demo"
+        aria-haspopup="menu"
+      >
+        Voir en tant que…
+      </button>
+    } @else if (estVisiteur()) {
       <a class="topbar__connexion bouton bouton--citron" routerLink="/connexion">Se connecter</a>
     } @else {
       <button
@@ -53,8 +62,31 @@
       <span>Mes factures</span>
     </a>
   }
-  <button mat-menu-item (click)="seDeconnecter()">
-    <mat-icon aria-hidden="true">logout</mat-icon>
-    <span>Se déconnecter</span>
-  </button>
+  @if (session.estDemo()) {
+    <button mat-menu-item [matMenuTriggerFor]="demo">
+      <mat-icon aria-hidden="true">switch_account</mat-icon>
+      <span>Voir en tant que…</span>
+    </button>
+  } @else {
+    <button mat-menu-item (click)="seDeconnecter()">
+      <mat-icon aria-hidden="true">logout</mat-icon>
+      <span>Se déconnecter</span>
+    </button>
+  }
+</mat-menu>
+
+<mat-menu #demo="matMenu" xPosition="before">
+  @for (role of session.rolesDemo(); track role) {
+    <button
+      mat-menu-item
+      class="demo-role"
+      [attr.aria-current]="role === session.role() ? 'true' : null"
+      (click)="voirEnTantQue(role)"
+    >
+      <mat-icon aria-hidden="true">{{
+        role === session.role() ? 'radio_button_checked' : 'radio_button_unchecked'
+      }}</mat-icon>
+      <span>{{ role === 'visiteur' ? 'Visiteur' : 'Compte ' + libelleRole(role) }}</span>
+    </button>
+  }
 </mat-menu>

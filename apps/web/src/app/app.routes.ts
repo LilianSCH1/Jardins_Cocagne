@@ -1,7 +1,9 @@
-import { type Route, type Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, type Route, type Routes } from '@angular/router';
 
 import { rolesAutorises } from './core/navigation';
 import { roleGuard } from './core/role.guard';
+import { SessionService } from './core/session';
 
 /**
  * Écran encore à construire.
@@ -30,6 +32,13 @@ export const routes: Routes = [
   {
     path: 'connexion',
     title: 'Connexion · Jardins de Cocagne',
+    // En démonstration, pas d'écran de connexion : le choix de rôle le remplace.
+    canActivate: [
+      () => {
+        const session = inject(SessionService);
+        return session.estDemo() ? inject(Router).createUrlTree([session.accueil()]) : true;
+      },
+    ],
     loadComponent: () => import('./pages/connexion/connexion').then((module) => module.Connexion),
   },
   {
@@ -51,7 +60,8 @@ export const routes: Routes = [
   {
     path: 'calendrier',
     title: 'Mes livraisons · Jardins de Cocagne',
-    loadComponent: () => import('./pages/calendrier/calendrier').then((module) => module.Calendrier),
+    loadComponent: () =>
+      import('./pages/calendrier/calendrier').then((module) => module.Calendrier),
   },
   {
     path: 'panier',

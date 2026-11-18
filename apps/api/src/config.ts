@@ -12,6 +12,11 @@ const schema = z.object({
   JARDIN_PAR_DEFAUT: z.string().optional(),
   /** Tentatives de connexion par adresse IP et par quart d'heure. */
   LIMITE_CONNEXIONS: z.coerce.number().int().min(1).default(10),
+  /**
+   * Accès de démonstration sans mot de passe, pour les rendus notés (true/false).
+   * L'enseignant doit pouvoir ouvrir chaque module sans identifiants.
+   */
+  ACCES_DEMO: z.stringbool().default(false),
   NIVEAU_LOG: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

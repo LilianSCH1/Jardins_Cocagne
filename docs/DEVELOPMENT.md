@@ -83,6 +83,20 @@ Le jeu de données crée un compte par rôle, `<role>@thaon.test` (direction, sa
 benevole, livreur, adherent), avec le mot de passe `SEED_MOT_DE_PASSE` de `apps/api/.env`. La session est un cookie httpOnly ; après 5 échecs, le compte
 est bloqué 15 minutes.
 
+### Accès de démonstration (rendus 15, 16 et 17)
+
+Pour ces rendus, l'enseignant doit ouvrir chaque module sans identifiants. Avec
+`ACCES_DEMO=true` (valeur par défaut de `docker-compose.yml`), l'interface n'affiche plus
+d'écran de connexion : elle ouvre d'office la session de la direction, et le menu
+« Voir en tant que… » de la barre du haut passe à n'importe quel rôle, ou au visiteur,
+sans mot de passe.
+
+L'authentification et l'autorisation de l'API ne changent pas. `POST /api/v1/auth/demo`
+ouvre une vraie session (cookie httpOnly) sur un compte du rôle demandé, dans le jardin
+de la requête. Les contrôles de rôle et l'isolation RLS s'appliquent ensuite comme après
+une connexion par mot de passe. Sans `ACCES_DEMO`, ces routes n'existent pas : c'est la
+valeur par défaut de l'API, à garder hors démonstration.
+
 ## Devcontainer
 
 Ouvrir le dossier dans VS Code, puis choisir `Dev Containers: Reopen in Container`. Le conteneur fournit Node.js 24, Docker-in-Docker, les extensions Angular, Prettier, Docker et GitHub Actions, installe les dépendances avec `npm ci`, et expose les ports 4200 et 8080.

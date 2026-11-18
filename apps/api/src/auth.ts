@@ -1,17 +1,20 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient, type Utilisateur } from '@prisma/client';
 import {
+  ROLES,
+  schemaAccesDemo,
   schemaConnexion,
   type Reponse,
   type RoleApi,
+  type RolesDemo,
   type UtilisateurConnecte,
 } from '@cocagne/shared';
 import argon2 from 'argon2';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 
-import { dansJardin, jardinDe } from './contexte.js';
+import { dansJardin, jardinDe, type JardinRequete, type Transaction } from './contexte.js';
 import { ErreurApi, valider } from './erreurs.js';
 
 export const NOM_COOKIE = 'cocagne_session';
@@ -25,6 +28,12 @@ export interface OptionsAuth {
   readonly cookieSecurise: boolean;
   /** Tentatives de connexion permises par adresse IP et par quart d'heure. */
   readonly limiteConnexions: number;
+  /**
+   * Accès de démonstration (rendus notés) : `POST /auth/demo` ouvre, sans mot de
+   * passe, une session sur un compte du rôle demandé. Désactivé par défaut ; sans
+   * lui, ces routes n'existent pas.
+   */
+  readonly accesDemo?: boolean;
 }
 
 export function hacherMotDePasse(motDePasse: string): Promise<string> {
@@ -122,26 +131,10 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
         where: { id: compte.id },
         data: { echecsConnexion: 0, verrouilleJusqua: null },
       });
-      const jeton = randomBytes(32).toString('base64url');
-      await tx.session.create({
-        data: {
-          jardinId: jardin.id,
-          utilisateurId: compte.id,
-          empreinte: empreinte(jeton),
-          expireLe: new Date(maintenant.getTime() + DUREE_SESSION_MS),
-        },
-      });
       return {
         issue: 'reussie',
-        jeton,
-        utilisateur: {
-          id: compte.id,
-          email: compte.email,
-          nom: compte.nom,
-          prenom: compte.prenom,
-          role: compte.role,
-          jardin: { slug: jardin.slug, nom: jardin.nom },
-        },
+        jeton: await creerSession(tx, compte, maintenant),
+        utilisateur: decrire(compte, jardin),
       };
     }).catch(async (erreur: unknown): Promise<Tentative> => {
       if (!estVerrouOccupe(erreur)) throw erreur;
@@ -155,16 +148,49 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
       throw new ErreurApi(401, 'identifiants_invalides', MESSAGE_REFUS);
     }
 
-    res.cookie(NOM_COOKIE, tentative.jeton, {
-      httpOnly: true,
-      secure: options.cookieSecurise,
-      sameSite: 'lax',
-      path: '/api',
-      maxAge: DUREE_SESSION_MS,
-    });
+    poserCookie(res, tentative.jeton, options);
     const corps: Reponse<UtilisateurConnecte> = { donnees: tentative.utilisateur };
     res.json(corps);
   });
+
+  if (options.accesDemo) {
+    routeur.get('/demo', async (req, res) => {
+      const { id: jardinId } = jardinDe(req);
+      const comptes = await dansJardin(prisma, jardinId, (tx) =>
+        tx.utilisateur.findMany({
+          where: { jardinId },
+          distinct: ['role'],
+          select: { role: true },
+        }),
+      );
+      const presents = new Set(comptes.map((c) => c.role));
+      const corps: Reponse<RolesDemo> = {
+        donnees: { roles: ROLES.filter((r) => presents.has(r)) },
+      };
+      res.json(corps);
+    });
+
+    routeur.post('/demo', async (req, res) => {
+      const { role } = valider(schemaAccesDemo, req.body);
+      const jardin = jardinDe(req);
+      const ouverte = await dansJardin(prisma, jardin.id, async (tx) => {
+        const compte = await tx.utilisateur.findFirst({
+          where: { jardinId: jardin.id, role },
+          orderBy: { email: 'asc' },
+        });
+        if (!compte) return undefined;
+        return {
+          jeton: await creerSession(tx, compte, new Date()),
+          utilisateur: decrire(compte, jardin),
+        };
+      });
+      if (!ouverte) throw ErreurApi.introuvable(`Aucun compte « ${role} » dans ce jardin.`);
+
+      poserCookie(res, ouverte.jeton, options);
+      const corps: Reponse<UtilisateurConnecte> = { donnees: ouverte.utilisateur };
+      res.json(corps);
+    });
+  }
 
   routeur.get('/moi', exigerConnexion, (req, res) => {
     const corps: Reponse<UtilisateurConnecte> = { donnees: req.utilisateur! };
@@ -204,19 +230,48 @@ export function authentifier(prisma: PrismaClient): RequestHandler {
         include: { utilisateur: true },
       }),
     );
-    if (session) {
-      const { utilisateur: u } = session;
-      req.utilisateur = {
-        id: u.id,
-        email: u.email,
-        nom: u.nom,
-        prenom: u.prenom,
-        role: u.role,
-        jardin: { slug: jardin.slug, nom: jardin.nom },
-      };
-    }
+    if (session) req.utilisateur = decrire(session.utilisateur, jardin);
     next();
   };
+}
+
+/** Crée une session pour ce compte et renvoie le jeton du cookie (seule son empreinte est stockée). */
+async function creerSession(
+  tx: Transaction,
+  compte: Utilisateur,
+  maintenant: Date,
+): Promise<string> {
+  const jeton = randomBytes(32).toString('base64url');
+  await tx.session.create({
+    data: {
+      jardinId: compte.jardinId,
+      utilisateurId: compte.id,
+      empreinte: empreinte(jeton),
+      expireLe: new Date(maintenant.getTime() + DUREE_SESSION_MS),
+    },
+  });
+  return jeton;
+}
+
+function decrire(compte: Utilisateur, jardin: JardinRequete): UtilisateurConnecte {
+  return {
+    id: compte.id,
+    email: compte.email,
+    nom: compte.nom,
+    prenom: compte.prenom,
+    role: compte.role,
+    jardin: { slug: jardin.slug, nom: jardin.nom },
+  };
+}
+
+function poserCookie(res: Response, jeton: string, options: OptionsAuth): void {
+  res.cookie(NOM_COOKIE, jeton, {
+    httpOnly: true,
+    secure: options.cookieSecurise,
+    sameSite: 'lax',
+    path: '/api',
+    maxAge: DUREE_SESSION_MS,
+  });
 }
 
 export const exigerConnexion: RequestHandler = (req, _res, next) => {
