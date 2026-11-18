@@ -7,3 +7,4 @@ rendus
 package-lock.json
 *.pdf
 apps/api/prisma/migrations
+docs/assets
