@@ -398,6 +398,36 @@ describe('Accès de démonstration', () => {
     expect(session.role()).toBe('livreur');
   });
 
+  it('ouvre directement un écran réservé, en passant au rôle autorisé', async () => {
+    const session = await demarrer(true);
+    session.ouvrir(utilisateur('adherent'));
+    const harnais = await RouterTestingHarness.create();
+
+    const navigation = harnais.navigateByUrl('/gestion/reglages');
+    await new Promise((fin) => setTimeout(fin));
+    const requete = TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/demo');
+    expect(requete.request.body).toEqual({ role: 'direction' });
+    requete.flush({ donnees: utilisateur('direction') });
+    await navigation;
+
+    expect(TestBed.inject(Router).url).toBe('/gestion/reglages');
+  });
+
+  it("garde le choix du rôle quand l'API ne répond pas, sans « Se connecter »", async () => {
+    const session = TestBed.inject(SessionService);
+    const http = TestBed.inject(HttpTestingController);
+    const chargement = session.charger();
+    http.expectOne('/api/v1/auth/moi').error(new ProgressEvent('error'));
+    http.expectOne('/api/v1/auth/demo').error(new ProgressEvent('error'));
+    await chargement;
+
+    expect(session.serveurInjoignable()).toBe(true);
+    expect(session.estDemo()).toBe(true);
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).querySelector('a.topbar__connexion')).toBeNull();
+  });
+
   it("n'affiche pas l'écran de connexion", async () => {
     await demarrer(true);
     const harnais = await RouterTestingHarness.create();
