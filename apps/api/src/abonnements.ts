@@ -63,9 +63,8 @@ export function routesProduits(prisma: PrismaClient): Router {
 
 export function routesAbonnements(prisma: PrismaClient): Router {
   const routeur = Router();
-  routeur.use(exigerRole('direction', 'salarie'));
 
-  routeur.get('/', async (req, res) => {
+  routeur.get('/', exigerRole('direction', 'salarie', 'benevole'), async (req, res) => {
     const { id: jardinId } = jardinDe(req);
     const abonnements = await dansJardin(prisma, jardinId, (tx) =>
       tx.abonnement.findMany({
@@ -93,7 +92,7 @@ export function routesAbonnements(prisma: PrismaClient): Router {
     });
   });
 
-  routeur.post('/', async (req, res) => {
+  routeur.post('/', exigerRole('direction', 'salarie'), async (req, res) => {
     const donnees = valider(schemaAbonnement, req.body);
     const { id: jardinId } = jardinDe(req);
     const abonnement = await dansJardin(prisma, jardinId, async (tx) => {
@@ -158,7 +157,7 @@ export function routesAbonnements(prisma: PrismaClient): Router {
     });
   });
 
-  routeur.patch('/:id', async (req, res) => {
+  routeur.patch('/:id', exigerRole('direction', 'salarie'), async (req, res) => {
     const { statut } = valider(schemaStatut, req.body);
     const { id: jardinId } = jardinDe(req);
     const abonnement = await dansJardin(prisma, jardinId, async (tx) => {
