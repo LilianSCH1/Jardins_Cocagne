@@ -7,7 +7,6 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
 import { SessionService, type Role, type Utilisateur } from './core/session';
-import { Placeholder } from './pages/placeholder';
 
 function utilisateur(role: Exclude<Role, 'visiteur'>): Utilisateur {
   return {
@@ -238,7 +237,11 @@ describe('roleGuard', () => {
     ouvrir('direction');
     const harnais = await RouterTestingHarness.create();
 
-    await harnais.navigateByUrl('/gestion/reglages', Placeholder);
+    await harnais.navigateByUrl('/gestion/reglages');
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/reglages')
+      .flush({ donnees: { jardin: {}, saisons: [], fermetures: [], joursFeries: [] } });
+    harnais.detectChanges();
 
     expect(TestBed.inject(Router).url).toBe('/gestion/reglages');
     expect(harnais.routeNativeElement?.textContent).toContain('Réglages');
