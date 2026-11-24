@@ -1,10 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import {
-  schemaAbonnement,
-  schemaProduit,
-  STATUTS_ABONNEMENT,
-  type Reponse,
-} from '@cocagne/shared';
+import { schemaAbonnement, schemaProduit, STATUTS_ABONNEMENT, type Reponse } from '@cocagne/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -50,10 +45,16 @@ export function routesProduits(prisma: PrismaClient): Router {
     const { id: jardinId } = jardinDe(req);
     try {
       await dansJardin(prisma, jardinId, (tx) =>
-        tx.produit.delete({ where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } } }),
+        tx.produit.delete({
+          where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } },
+        }),
       );
     } catch {
-      throw new ErreurApi(409, 'produit_utilise', 'Ce produit est encore utilisé par un abonnement.');
+      throw new ErreurApi(
+        409,
+        'produit_utilise',
+        'Ce produit est encore utilisé par un abonnement.',
+      );
     }
     res.status(204).end();
   });
@@ -114,7 +115,11 @@ export function routesAbonnements(prisma: PrismaClient): Router {
         where: { tourneeId_depotId: { tourneeId: donnees.tourneeId, depotId: donnees.depotId } },
       });
       if (!arret) {
-        throw new ErreurApi(400, 'depot_hors_tournee', "Ce dépôt n'est pas desservi par cette tournée.");
+        throw new ErreurApi(
+          400,
+          'depot_hors_tournee',
+          "Ce dépôt n'est pas desservi par cette tournée.",
+        );
       }
       return tx.abonnement.create({
         data: {
@@ -125,8 +130,17 @@ export function routesAbonnements(prisma: PrismaClient): Router {
         },
       });
     }).catch((erreur: unknown) => {
-      if (typeof erreur === 'object' && erreur !== null && 'code' in erreur && erreur.code === 'P2002') {
-        throw new ErreurApi(409, 'abonnement_existe', 'Cet adhérent a déjà ce panier pour cette saison.');
+      if (
+        typeof erreur === 'object' &&
+        erreur !== null &&
+        'code' in erreur &&
+        erreur.code === 'P2002'
+      ) {
+        throw new ErreurApi(
+          409,
+          'abonnement_existe',
+          'Cet adhérent a déjà ce panier pour cette saison.',
+        );
       }
       throw erreur;
     });
@@ -150,7 +164,13 @@ export function routesAbonnements(prisma: PrismaClient): Router {
         data: { statut },
       });
     });
-    res.json({ donnees: { ...abonnement, debut: isoDate(abonnement.debut), fin: abonnement.fin ? isoDate(abonnement.fin) : null } });
+    res.json({
+      donnees: {
+        ...abonnement,
+        debut: isoDate(abonnement.debut),
+        fin: abonnement.fin ? isoDate(abonnement.fin) : null,
+      },
+    });
   });
 
   routeur.delete('/:id', exigerRole('direction'), async (req, res) => {
