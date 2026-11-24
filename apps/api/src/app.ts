@@ -10,6 +10,7 @@ import {
   routesCategories,
   routesTypesAdhesion,
 } from './adherents.js';
+import { routesAbonnements, routesProduits } from './abonnements.js';
 import { routesDepots, routesTournees } from './depots.js';
 import { authentifier, routesAuth } from './auth.js';
 import { resoudreJardin } from './contexte.js';
@@ -74,6 +75,8 @@ export function creerApp({
   parJardin.use('/adhesions', routesAdhesions(prisma));
   parJardin.use('/depots', routesDepots(prisma));
   parJardin.use('/tournees', routesTournees(prisma));
+  parJardin.use('/produits', routesProduits(prisma));
+  parJardin.use('/abonnements', routesAbonnements(prisma));
   app.use('/api/v1', parJardin);
 
   app.use(routeInconnue);
