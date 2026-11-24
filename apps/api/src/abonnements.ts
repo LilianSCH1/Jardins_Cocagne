@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { schemaAbonnement, schemaProduit, STATUTS_ABONNEMENT, type Reponse } from '@cocagne/shared';
+import { schemaAbonnement, schemaProduit, STATUTS_ABONNEMENT } from '@cocagne/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
