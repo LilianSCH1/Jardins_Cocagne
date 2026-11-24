@@ -62,3 +62,4 @@ npm run build
 | --------------------------------------------- | -------------------------------------------------------------------------------- |
 | [Guide de développement](docs/DEVELOPMENT.md) | Installation, scripts, devcontainer, Docker, branches et conventions             |
 | [CI/CD et sécurité](docs/CI-CD.md)            | Workflows GitHub Actions, livraison GHCR, Dependabot, sécurité et limites GitHub |
+| [Cœur métier phase 2](docs/PHASE2.md)         | Réglages, adhérents, abonnements, dépôts, calendrier et PDF                      |
