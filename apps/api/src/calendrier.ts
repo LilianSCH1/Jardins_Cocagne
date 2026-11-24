@@ -17,9 +17,9 @@ const schemaDate = z.object({
 /** Calendrier d'un abonnement, livraisons et feuilles de route. */
 export function routesCalendrier(prisma: PrismaClient): Router {
   const routeur = Router();
-  routeur.use(exigerRole('direction', 'salarie', 'benevole', 'livreur'));
+  const staff = exigerRole('direction', 'salarie', 'benevole', 'livreur');
 
-  routeur.get('/abonnements/:id/calendrier', async (req, res) => {
+  routeur.get('/abonnements/:id/calendrier', staff, async (req, res) => {
     const { id: jardinId } = jardinDe(req);
     const abonnementId = parametre(req.params['id']);
     const donnees = await dansJardin(prisma, jardinId, async (tx) => {
@@ -43,7 +43,7 @@ export function routesCalendrier(prisma: PrismaClient): Router {
     res.json({ donnees } satisfies Reponse<unknown>);
   });
 
-  routeur.post('/abonnements/:id/calendrier', async (req, res) => {
+  routeur.post('/abonnements/:id/calendrier', staff, async (req, res) => {
     const { remplacer } = valider(schemaGeneration, req.body ?? {});
     const { id: jardinId } = jardinDe(req);
     const abonnementId = parametre(req.params['id']);
@@ -106,7 +106,7 @@ export function routesCalendrier(prisma: PrismaClient): Router {
     res.status(201).json({ donnees } satisfies Reponse<unknown>);
   });
 
-  routeur.get('/livraisons', async (req, res) => {
+  routeur.get('/livraisons', staff, async (req, res) => {
     const { id: jardinId } = jardinDe(req);
     const date = texte(req.query['date']);
     const debut = texte(req.query['debut']);
@@ -145,7 +145,7 @@ export function routesCalendrier(prisma: PrismaClient): Router {
     } satisfies Reponse<unknown>);
   });
 
-  routeur.patch('/livraisons/:id', async (req, res) => {
+  routeur.patch('/livraisons/:id', staff, async (req, res) => {
     const { date } = valider(schemaDate, req.body);
     const { id: jardinId } = jardinDe(req);
     try {
@@ -170,7 +170,7 @@ export function routesCalendrier(prisma: PrismaClient): Router {
     }
   });
 
-  routeur.get('/tournees/:id/feuille-de-route', async (req, res) => {
+  routeur.get('/tournees/:id/feuille-de-route', staff, async (req, res) => {
     const { id: jardinId } = jardinDe(req);
     const tourneeId = parametre(req.params['id']);
     const date = texte(req.query['date']);

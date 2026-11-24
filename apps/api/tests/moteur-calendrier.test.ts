@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { placerLivraisons } from '../src/moteur-calendrier.js';
+import { numeroSemaine } from '../src/outils/dates.js';
 
 const feries2027 = ['2027-05-06', '2027-05-17', '2027-12-25'];
 const base = {
@@ -52,12 +53,7 @@ describe('Moteur de calendrier', () => {
 
     expect(resultat.dates).toHaveLength(17);
     expect(new Set(resultat.dates).size).toBe(17);
-    const semaines = resultat.dates.map((date) => {
-      const d = new Date(`${date}T12:00:00Z`);
-      d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-      const debut = Date.UTC(d.getUTCFullYear(), 0, 1);
-      return Math.ceil(((d.getTime() - debut) / 86_400_000 + 1) / 7) % 2;
-    });
+    const semaines = resultat.dates.map((date) => numeroSemaine(new Date(`${date}T12:00:00Z`)) % 2);
     expect(new Set(semaines)).toEqual(new Set([1]));
   });
 
