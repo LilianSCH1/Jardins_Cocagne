@@ -105,7 +105,12 @@ export function routesAbonnements(prisma: PrismaClient): Router {
       if (!depot) throw ErreurApi.introuvable("Ce dépôt n'existe pas ou n'est plus actif.");
       if (depot.capacite !== null) {
         const occupation = await tx.abonnement.count({
-          where: { jardinId, depotId: donnees.depotId, statut: 'actif' },
+          where: {
+            jardinId,
+            depotId: donnees.depotId,
+            saisonId: donnees.saisonId,
+            statut: 'actif',
+          },
         });
         if (occupation >= depot.capacite) {
           throw new ErreurApi(409, 'depot_complet', 'Ce dépôt est complet.');
