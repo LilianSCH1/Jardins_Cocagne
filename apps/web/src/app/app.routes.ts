@@ -78,7 +78,8 @@ export const routes: Routes = [
     import('./pages/gestion/depots-tournees').then((module) => module.GestionDepotsTournees)),
   gestion('/gestion/tournees', 'Tournées', () =>
     import('./pages/gestion/depots-tournees').then((module) => module.GestionDepotsTournees)),
-  ecran('/gestion/calendrier', 'Calendrier'),
+  gestion('/gestion/calendrier', 'Calendrier', () =>
+    import('./pages/gestion/calendrier').then((module) => module.GestionCalendrier)),
   ecran('/gestion/reglements', 'Règlements'),
   gestion('/gestion/reglages', 'Réglages', () =>
     import('./pages/gestion/reglages').then((module) => module.Reglages)),
