@@ -63,7 +63,11 @@ export function routesDepots(prisma: PrismaClient): Router {
   routeur.post('/', exigerRole('direction', 'salarie'), async (req, res) => {
     const donnees = valider(schemaDepot, req.body);
     if (donnees.categorie === 'reserve' && !donnees.motDePasse) {
-      throw new ErreurApi(400, 'mot_de_passe_requis', 'Un dépôt réservé doit avoir un mot de passe.');
+      throw new ErreurApi(
+        400,
+        'mot_de_passe_requis',
+        'Un dépôt réservé doit avoir un mot de passe.',
+      );
     }
     const { id: jardinId } = jardinDe(req);
     const { motDePasse, ...champs } = donnees;
@@ -91,13 +95,18 @@ export function routesDepots(prisma: PrismaClient): Router {
         select: { motDePasse: true, categorie: true },
       });
       const categorie = (donnees.categorie ?? actuel.categorie) as CategorieDepot;
-      const empreinte = motDePasse === undefined
-        ? undefined
-        : motDePasse
-          ? await hacherMotDePasse(motDePasse)
-          : null;
+      const empreinte =
+        motDePasse === undefined
+          ? undefined
+          : motDePasse
+            ? await hacherMotDePasse(motDePasse)
+            : null;
       if (categorie === 'reserve' && !(empreinte ?? actuel.motDePasse)) {
-        throw new ErreurApi(400, 'mot_de_passe_requis', 'Un dépôt réservé doit avoir un mot de passe.');
+        throw new ErreurApi(
+          400,
+          'mot_de_passe_requis',
+          'Un dépôt réservé doit avoir un mot de passe.',
+        );
       }
       return tx.depot.update({
         where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } },
@@ -115,7 +124,11 @@ export function routesDepots(prisma: PrismaClient): Router {
         tx.depot.delete({ where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } } }),
       );
     } catch {
-      throw new ErreurApi(409, 'depot_utilise', 'Ce dépôt est encore utilisé par une tournée ou un abonnement.');
+      throw new ErreurApi(
+        409,
+        'depot_utilise',
+        'Ce dépôt est encore utilisé par une tournée ou un abonnement.',
+      );
     }
     res.status(204).end();
   });
@@ -185,7 +198,12 @@ export function routesTournees(prisma: PrismaClient): Router {
       await tx.arretTournee.deleteMany({ where: { jardinId, tourneeId } });
       if (depotIds.length) {
         await tx.arretTournee.createMany({
-          data: depotIds.map((depotId, index) => ({ jardinId, tourneeId, depotId, ordre: index + 1 })),
+          data: depotIds.map((depotId, index) => ({
+            jardinId,
+            tourneeId,
+            depotId,
+            ordre: index + 1,
+          })),
         });
       }
     });
@@ -196,7 +214,9 @@ export function routesTournees(prisma: PrismaClient): Router {
     const { id: jardinId } = jardinDe(req);
     try {
       await dansJardin(prisma, jardinId, (tx) =>
-        tx.tournee.delete({ where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } } }),
+        tx.tournee.delete({
+          where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } },
+        }),
       );
     } catch {
       throw new ErreurApi(409, 'tournee_utilisee', 'Cette tournée porte encore des abonnements.');
