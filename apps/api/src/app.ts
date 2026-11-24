@@ -7,8 +7,10 @@ import { pinoHttp } from 'pino-http';
 import { routesAdherents } from './adherents.js';
 import { authentifier, routesAuth } from './auth.js';
 import { resoudreJardin } from './contexte.js';
+import { verifierCsrf } from './csrf.js';
 import { gererErreurs, routeInconnue } from './erreurs.js';
 import { routesJardins } from './jardins.js';
+import { routesReglages } from './reglages.js';
 
 export interface Dependances {
   readonly prisma: PrismaClient;
@@ -57,6 +59,9 @@ export function creerApp({
   const parJardin = Router();
   parJardin.use(resoudreJardin(prisma, jardinParDefaut), authentifier(prisma));
   parJardin.use('/auth', routesAuth(prisma, { cookieSecurise, limiteConnexions }));
+  // Toutes les écritures suivantes exigent le jeton CSRF de la session same-origin.
+  parJardin.use(verifierCsrf);
+  parJardin.use('/reglages', routesReglages(prisma));
   parJardin.use('/adherents', routesAdherents(prisma));
   app.use('/api/v1', parJardin);
 
