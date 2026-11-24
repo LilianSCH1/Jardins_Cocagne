@@ -1,10 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import {
-  schemaFermeture,
-  schemaFicheJardin,
-  schemaSaison,
-  type Reponse,
-} from '@cocagne/shared';
+import { schemaFermeture, schemaFicheJardin, schemaSaison, type Reponse } from '@cocagne/shared';
 import { Router } from 'express';
 
 import { exigerRole } from './auth.js';
@@ -55,7 +50,9 @@ export function routesReglages(prisma: PrismaClient): Router {
         jardin: versJardin(jardin),
         saisons: saisons.map(versSaison),
         fermetures: fermetures.map((f) => ({ id: f.id, date: isoDate(f.date), motif: f.motif })),
-        joursFeries: joursFeries(annees.length ? annees : [new Date().getUTCFullYear(), new Date().getUTCFullYear() + 1]),
+        joursFeries: joursFeries(
+          annees.length ? annees : [new Date().getUTCFullYear(), new Date().getUTCFullYear() + 1],
+        ),
       },
     };
     res.json(corps);
@@ -119,7 +116,11 @@ export function routesReglages(prisma: PrismaClient): Router {
         tx.saison.delete({ where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } } }),
       );
     } catch {
-      throw new ErreurApi(409, 'saison_utilisee', 'Cette saison porte encore des adhésions ou des abonnements.');
+      throw new ErreurApi(
+        409,
+        'saison_utilisee',
+        'Cette saison porte encore des adhésions ou des abonnements.',
+      );
     }
     res.status(204).end();
   });
@@ -139,7 +140,9 @@ export function routesReglages(prisma: PrismaClient): Router {
     const { id } = jardinDe(req);
     try {
       const fermeture = await dansJardin(prisma, id, (tx) =>
-        tx.fermeture.create({ data: { jardinId: id, date: dateSeule(donnees.date), motif: donnees.motif } }),
+        tx.fermeture.create({
+          data: { jardinId: id, date: dateSeule(donnees.date), motif: donnees.motif },
+        }),
       );
       res.status(201).json({
         donnees: { id: fermeture.id, date: isoDate(fermeture.date), motif: fermeture.motif },
