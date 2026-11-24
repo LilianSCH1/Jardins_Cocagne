@@ -6,6 +6,7 @@ import { pinoHttp } from 'pino-http';
 
 import { routesAdherents, routesAdhesions, routesCategories, routesTypesAdhesion } from './adherents.js';
 import { routesAbonnements, routesProduits } from './abonnements.js';
+import { routesCalendrier } from './calendrier.js';
 import { routesDepots, routesTournees } from './depots.js';
 import { authentifier, routesAuth } from './auth.js';
 import { resoudreJardin } from './contexte.js';
@@ -72,6 +73,7 @@ export function creerApp({
   parJardin.use('/tournees', routesTournees(prisma));
   parJardin.use('/produits', routesProduits(prisma));
   parJardin.use('/abonnements', routesAbonnements(prisma));
+  parJardin.use(routesCalendrier(prisma));
   app.use('/api/v1', parJardin);
 
   app.use(routeInconnue);
