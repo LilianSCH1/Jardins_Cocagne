@@ -144,12 +144,28 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
     for (const [nom, adresse] of depots) {
       lieux.push(
         await tx.depot.create({
-          data: { jardinId, nom, adresse, codePostal: fiche.codePostal, ville: fiche.ville },
+          data: {
+            jardinId,
+            nom,
+            adresse,
+            codePostal: fiche.codePostal,
+            ville: fiche.ville,
+            capacite: 25,
+            referent: 'Équipe du jardin',
+            horaires: 'Mardi 17 h – 19 h',
+          },
         }),
       );
     }
     const tournee = await tx.tournee.create({
-      data: { jardinId, nom: 'Tournée du mardi', jourSemaine: 2 },
+      data: {
+        jardinId,
+        nom: 'Tournée du mardi',
+        nomCourt: 'Mardi',
+        jourSemaine: 2,
+        jourPreparation: 1,
+        couleur: '#c8ec5a',
+      },
     });
     await tx.arretTournee.createMany({
       data: lieux.map((depot, i) => ({
@@ -182,8 +198,11 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
           produitId: produit.id,
           depotId: lieux[i % lieux.length]!.id,
           saisonId: saison.id,
+          tourneeId: tournee.id,
           frequence: 'hebdomadaire',
           debut: saison.debut,
+          fin: saison.fin,
+          nombreLivraisons: 25,
         },
       });
     }
