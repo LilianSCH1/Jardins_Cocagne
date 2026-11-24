@@ -78,5 +78,5 @@ DROP POLICY IF EXISTS "lecture_publique_jardins" ON "jardins";
 CREATE POLICY "lecture_publique_jardins" ON "jardins" FOR SELECT USING (true);
 DROP POLICY IF EXISTS "modification_jardin_courant" ON "jardins";
 CREATE POLICY "modification_jardin_courant" ON "jardins" FOR UPDATE
-  USING ("id" = "jardin_courant())
-  WITH CHECK ("id" = "jardin_courant());
+  USING ("id" = jardin_courant())
+  WITH CHECK ("id" = jardin_courant());
