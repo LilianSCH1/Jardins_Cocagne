@@ -1,0 +1,202 @@
+import type { PrismaClient } from '@prisma/client';
+import { schemaFermeture, schemaFicheJardin, schemaSaison, type Reponse } from '@cocagne/shared';
+import { Router } from 'express';
+
+import { exigerRole } from './auth.js';
+import { dansJardin, jardinDe } from './contexte.js';
+import { ErreurApi, valider } from './erreurs.js';
+import { dateSeule, isoDate, joursFeries } from './outils/dates.js';
+
+interface JardinReglages {
+  id: string;
+  slug: string;
+  nom: string;
+  adresse: string | null;
+  codePostal: string;
+  ville: string;
+  siret: string | null;
+  logoUrl: string | null;
+  email: string | null;
+  telephone: string | null;
+  iban: string | null;
+  ics: string | null;
+  soumisTva: boolean;
+  periodeAdhesion: string;
+  dateCharniere: string | null;
+  tarifTrimestriel: number | null;
+}
+
+/**
+ * Réglages du jardin : fiche, saisons, semaines fermées et jours fériés.
+ * Les écritures sont réservées à la direction ; les lectures à l'encadrement.
+ */
+export function routesReglages(prisma: PrismaClient): Router {
+  const routeur = Router();
+  routeur.use(exigerRole('direction', 'salarie'));
+
+  routeur.get('/', async (req, res) => {
+    const { id } = jardinDe(req);
+    const { jardin, saisons, fermetures } = await dansJardin(prisma, id, async (tx) => ({
+      jardin: await tx.jardin.findUniqueOrThrow({ where: { id } }),
+      saisons: await tx.saison.findMany({ where: { jardinId: id }, orderBy: { debut: 'desc' } }),
+      fermetures: await tx.fermeture.findMany({
+        where: { jardinId: id },
+        orderBy: { date: 'asc' },
+      }),
+    }));
+    const annees = saisons.flatMap((s) => [s.debut.getUTCFullYear(), s.fin.getUTCFullYear()]);
+    const corps: Reponse<unknown> = {
+      donnees: {
+        jardin: versJardin(jardin),
+        saisons: saisons.map(versSaison),
+        fermetures: fermetures.map((f) => ({ id: f.id, date: isoDate(f.date), motif: f.motif })),
+        joursFeries: joursFeries(
+          annees.length ? annees : [new Date().getUTCFullYear(), new Date().getUTCFullYear() + 1],
+        ),
+      },
+    };
+    res.json(corps);
+  });
+
+  routeur.patch('/jardin', exigerRole('direction'), async (req, res) => {
+    const donnees = valider(schemaFicheJardin, req.body);
+    const { id } = jardinDe(req);
+    const jardin = await dansJardin(prisma, id, (tx) =>
+      tx.jardin.update({
+        where: { id },
+        data: {
+          ...donnees,
+          dateCharniere: donnees.dateCharniere === '' ? null : donnees.dateCharniere,
+        },
+      }),
+    );
+    res.json({ donnees: versJardin(jardin) } satisfies Reponse<JardinReglages>);
+  });
+
+  routeur.get('/saisons', async (req, res) => {
+    const { id } = jardinDe(req);
+    const saisons = await dansJardin(prisma, id, (tx) =>
+      tx.saison.findMany({ where: { jardinId: id }, orderBy: { debut: 'desc' } }),
+    );
+    res.json({ donnees: saisons.map(versSaison) } satisfies Reponse<unknown>);
+  });
+
+  routeur.post('/saisons', exigerRole('direction'), async (req, res) => {
+    const donnees = valider(schemaSaison, req.body);
+    const { id } = jardinDe(req);
+    const saison = await dansJardin(prisma, id, (tx) =>
+      tx.saison.create({
+        data: {
+          jardinId: id,
+          nom: donnees.nom,
+          debut: dateSeule(donnees.debut),
+          fin: dateSeule(donnees.fin),
+        },
+      }),
+    );
+    res.status(201).json({ donnees: versSaison(saison) } satisfies Reponse<unknown>);
+  });
+
+  routeur.patch('/saisons/:id', exigerRole('direction'), async (req, res) => {
+    const donnees = valider(schemaSaison, req.body);
+    const { id: jardinId } = jardinDe(req);
+    const saison = await dansJardin(prisma, jardinId, (tx) =>
+      tx.saison.update({
+        where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } },
+        data: { nom: donnees.nom, debut: dateSeule(donnees.debut), fin: dateSeule(donnees.fin) },
+      }),
+    );
+    res.json({ donnees: versSaison(saison) } satisfies Reponse<unknown>);
+  });
+
+  routeur.delete('/saisons/:id', exigerRole('direction'), async (req, res) => {
+    const { id: jardinId } = jardinDe(req);
+    try {
+      await dansJardin(prisma, jardinId, (tx) =>
+        tx.saison.delete({ where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } } }),
+      );
+    } catch {
+      throw new ErreurApi(
+        409,
+        'saison_utilisee',
+        'Cette saison porte encore des adhésions ou des abonnements.',
+      );
+    }
+    res.status(204).end();
+  });
+
+  routeur.get('/fermetures', async (req, res) => {
+    const { id } = jardinDe(req);
+    const fermetures = await dansJardin(prisma, id, (tx) =>
+      tx.fermeture.findMany({ where: { jardinId: id }, orderBy: { date: 'asc' } }),
+    );
+    res.json({
+      donnees: fermetures.map((f) => ({ id: f.id, date: isoDate(f.date), motif: f.motif })),
+    });
+  });
+
+  routeur.post('/fermetures', exigerRole('direction'), async (req, res) => {
+    const donnees = valider(schemaFermeture, req.body);
+    const { id } = jardinDe(req);
+    try {
+      const fermeture = await dansJardin(prisma, id, (tx) =>
+        tx.fermeture.create({
+          data: { jardinId: id, date: dateSeule(donnees.date), motif: donnees.motif },
+        }),
+      );
+      res.status(201).json({
+        donnees: { id: fermeture.id, date: isoDate(fermeture.date), motif: fermeture.motif },
+      });
+    } catch {
+      throw new ErreurApi(409, 'fermeture_existe', 'Cette date est déjà fermée.');
+    }
+  });
+
+  routeur.delete('/fermetures/:id', exigerRole('direction'), async (req, res) => {
+    const { id } = jardinDe(req);
+    await dansJardin(prisma, id, (tx) =>
+      tx.fermeture.delete({ where: { id: parametre(req.params['id']) } }),
+    );
+    res.status(204).end();
+  });
+
+  routeur.get('/jours-feries', (req, res) => {
+    const annee = Number(req.query['annee'] ?? new Date().getUTCFullYear());
+    const annees = Number.isInteger(annee) ? [annee, annee + 1] : [new Date().getUTCFullYear()];
+    res.json({ donnees: joursFeries(annees) });
+  });
+
+  return routeur;
+}
+
+function parametre(valeur: string | string[] | undefined): string {
+  return Array.isArray(valeur) ? (valeur[0] ?? '') : (valeur ?? '');
+}
+
+function versJardin(jardin: {
+  id: string;
+  slug: string;
+  nom: string;
+  adresse: string | null;
+  codePostal: string;
+  ville: string;
+  siret: string | null;
+  logoUrl: string | null;
+  email: string | null;
+  telephone: string | null;
+  iban: string | null;
+  ics: string | null;
+  soumisTva: boolean;
+  periodeAdhesion: string;
+  dateCharniere: string | null;
+  tarifTrimestriel: { toNumber(): number } | null;
+}): JardinReglages {
+  return {
+    ...jardin,
+    tarifTrimestriel: jardin.tarifTrimestriel ? Number(jardin.tarifTrimestriel) : null,
+  };
+}
+
+function versSaison(saison: { id: string; nom: string; debut: Date; fin: Date }) {
+  return { id: saison.id, nom: saison.nom, debut: isoDate(saison.debut), fin: isoDate(saison.fin) };
+}

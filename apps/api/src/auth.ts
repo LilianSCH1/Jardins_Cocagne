@@ -12,6 +12,7 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { rateLimit } from 'express-rate-limit';
 
 import { dansJardin, jardinDe } from './contexte.js';
+import { emettreJetonCsrf } from './csrf.js';
 import { ErreurApi, valider } from './erreurs.js';
 
 export const NOM_COOKIE = 'cocagne_session';
@@ -75,6 +76,12 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
           'Trop de tentatives de connexion. Réessayez dans un quart d’heure.',
         ),
       ),
+  });
+
+  routeur.get('/csrf', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const jeton = emettreJetonCsrf(res, options.cookieSecurise);
+    res.json({ donnees: { jeton } });
   });
 
   routeur.post('/connexion', limiteur, async (req, res) => {

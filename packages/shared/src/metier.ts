@@ -1,0 +1,154 @@
+import { z } from 'zod';
+
+/** Date civile au format ISO, sans heure : 2027-05-06. */
+const dateIso = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'La date doit être au format AAAA-MM-JJ.')
+  .refine((valeur) => !Number.isNaN(Date.parse(`${valeur}T00:00:00Z`)), 'Cette date est invalide.');
+
+const texte = (max: number) => z.string().trim().min(1).max(max);
+const texteOptionnel = (max: number) => z.string().trim().max(max).nullable().optional();
+
+export const CATEGORIES_DEPOT = ['ouvert', 'reserve', 'professionnel'] as const;
+export const PERIODES_ADHESION = ['annee_civile', 'avril_mars'] as const;
+export const STATUTS_ABONNEMENT = ['actif', 'suspendu', 'termine'] as const;
+
+export const schemaFicheJardin = z
+  .object({
+    nom: texte(120),
+    adresse: texteOptionnel(300),
+    codePostal: z.string().regex(/^\d{5}$/, 'Le code postal doit contenir 5 chiffres.'),
+    ville: texte(120),
+    siret: z
+      .string()
+      .regex(/^\d{14}$/, 'Le SIRET doit contenir 14 chiffres.')
+      .nullable()
+      .optional(),
+    logoUrl: texteOptionnel(500),
+    email: z.email({ error: "L'adresse e-mail n'est pas valide." }).max(254).nullable().optional(),
+    telephone: texteOptionnel(20),
+    iban: texteOptionnel(34),
+    ics: texteOptionnel(35),
+    soumisTva: z.boolean().optional(),
+    periodeAdhesion: z.enum(PERIODES_ADHESION).optional(),
+    dateCharniere: z
+      .string()
+      .regex(
+        /^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/,
+        'La date charnière doit être au format MM-JJ.',
+      )
+      .nullable()
+      .optional(),
+    tarifTrimestriel: z.number().min(0).max(999999.99).nullable().optional(),
+  })
+  .partial();
+
+export const schemaSaison = z
+  .object({
+    nom: texte(80),
+    debut: dateIso,
+    fin: dateIso,
+  })
+  .refine(({ debut, fin }) => debut <= fin, {
+    message: 'La fin de saison doit suivre son début.',
+    path: ['fin'],
+  });
+
+export const schemaFermeture = z.object({
+  date: dateIso,
+  motif: texte(120),
+});
+
+export const schemaCategorieClient = z.object({ nom: texte(80) });
+export const schemaTypeAdhesion = z.object({
+  nom: texte(80),
+  montant: z.number().min(0).max(999999.99),
+});
+
+export const schemaAdherent = z.object({
+  nom: texte(80),
+  prenom: texte(80),
+  email: z.email({ error: "L'adresse e-mail n'est pas valide." }).max(254).nullish(),
+  telephone: texteOptionnel(20),
+  adresse: texteOptionnel(300),
+  codePostal: z.string().regex(/^\d{5}$/, 'Le code postal doit contenir 5 chiffres.'),
+  ville: texte(120),
+  categorieId: z.uuid().nullable().optional(),
+});
+
+export const schemaAdhesion = z.object({
+  adherentId: z.uuid(),
+  typeAdhesionId: z.uuid(),
+  saisonId: z.uuid(),
+  payeeLe: dateIso.nullable().optional(),
+});
+
+export const schemaProduit = z.object({
+  nom: texte(120),
+  prix: z.number().min(0).max(999999.99),
+  actif: z.boolean().optional(),
+});
+
+export const schemaDepot = z.object({
+  nom: texte(120),
+  adresse: texte(300),
+  codePostal: z.string().regex(/^\d{5}$/, 'Le code postal doit contenir 5 chiffres.'),
+  ville: texte(120),
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
+  capacite: z.number().int().min(0).max(100000).nullable().optional(),
+  actif: z.boolean().optional(),
+  categorie: z.enum(CATEGORIES_DEPOT).optional(),
+  motDePasse: z.string().min(8).max(200).nullable().optional(),
+  photoUrl: texteOptionnel(500),
+  referent: texteOptionnel(120),
+  telephone: texteOptionnel(20),
+  horaires: texteOptionnel(300),
+});
+
+export const schemaTournee = z.object({
+  nom: texte(120),
+  nomCourt: texteOptionnel(40),
+  jourSemaine: z.number().int().min(1).max(7),
+  jourPreparation: z.number().int().min(1).max(7).nullable().optional(),
+  couleur: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'La couleur doit être au format #RRGGBB.'),
+});
+
+export const schemaArretsTournee = z.object({
+  depotIds: z.array(z.uuid()).max(500),
+});
+
+export const schemaAbonnement = z
+  .object({
+    adherentId: z.uuid(),
+    produitId: z.uuid(),
+    depotId: z.uuid(),
+    tourneeId: z.uuid(),
+    saisonId: z.uuid(),
+    frequence: z.enum(['hebdomadaire', 'quinzaine']),
+    debut: dateIso,
+    fin: dateIso.nullable().optional(),
+    nombreLivraisons: z.number().int().min(1).max(100),
+    parite: z.number().int().min(0).max(1).nullable().optional(),
+  })
+  .refine(({ debut, fin }) => !fin || debut <= fin, {
+    message: 'La fin doit suivre le début.',
+    path: ['fin'],
+  });
+
+export const schemaDateLivraison = z.object({ date: dateIso });
+
+export type FicheJardin = z.infer<typeof schemaFicheJardin>;
+export type Saison = z.infer<typeof schemaSaison>;
+export type Fermeture = z.infer<typeof schemaFermeture>;
+export type CategorieClient = z.infer<typeof schemaCategorieClient>;
+export type TypeAdhesion = z.infer<typeof schemaTypeAdhesion>;
+export type Adherent = z.infer<typeof schemaAdherent>;
+export type Adhesion = z.infer<typeof schemaAdhesion>;
+export type Produit = z.infer<typeof schemaProduit>;
+export type Depot = z.infer<typeof schemaDepot>;
+export type Tournee = z.infer<typeof schemaTournee>;
+export type Abonnement = z.infer<typeof schemaAbonnement>;
+export type CategorieDepot = (typeof CATEGORIES_DEPOT)[number];
+export type PeriodeAdhesion = (typeof PERIODES_ADHESION)[number];
+export type StatutAbonnement = (typeof STATUTS_ABONNEMENT)[number];
