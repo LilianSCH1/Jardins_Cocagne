@@ -1,5 +1,5 @@
 # API Express. Contexte de construction : racine du monorepo.
-FROM node:24.13.1-alpine AS build
+FROM node:24.22.3-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/
@@ -14,7 +14,7 @@ RUN npm run build --workspace @cocagne/shared \
   && npm run prisma:generate --workspace @cocagne/api \
   && npm run build --workspace @cocagne/api
 
-FROM node:24.13.1-alpine AS runtime
+FROM node:24.22.3-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
