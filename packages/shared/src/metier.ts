@@ -33,7 +33,10 @@ export const schemaFicheJardin = z
     periodeAdhesion: z.enum(PERIODES_ADHESION).optional(),
     dateCharniere: z
       .string()
-      .regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/, 'La date charnière doit être au format MM-JJ.')
+      .regex(
+        /^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/,
+        'La date charnière doit être au format MM-JJ.',
+      )
       .nullable()
       .optional(),
     tarifTrimestriel: z.number().min(0).max(999999.99).nullable().optional(),

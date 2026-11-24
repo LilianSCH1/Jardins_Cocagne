@@ -22,10 +22,12 @@ describe('Moteur de calendrier', () => {
     expect(resultat.manquantes).toBe(0);
     expect(resultat.dates).toContain('2027-05-07');
     expect(resultat.dates).not.toContain('2027-05-06');
-    expect(resultat.dates.every((date) => {
-      const jour = new Date(`${date}T12:00:00Z`).getUTCDay();
-      return jour !== 0 && jour !== 6;
-    })).toBe(true);
+    expect(
+      resultat.dates.every((date) => {
+        const jour = new Date(`${date}T12:00:00Z`).getUTCDay();
+        return jour !== 0 && jour !== 6;
+      }),
+    ).toBe(true);
   });
 
   it('place 20 livraisons en sautant les semaines fermées', () => {
