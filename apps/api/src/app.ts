@@ -4,7 +4,12 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 
-import { routesAdherents, routesAdhesions, routesCategories, routesTypesAdhesion } from './adherents.js';
+import {
+  routesAdherents,
+  routesAdhesions,
+  routesCategories,
+  routesTypesAdhesion,
+} from './adherents.js';
 import { routesAbonnements, routesProduits } from './abonnements.js';
 import { routesCalendrier } from './calendrier.js';
 import { routesDepots, routesTournees } from './depots.js';
