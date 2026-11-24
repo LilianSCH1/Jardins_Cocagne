@@ -4,11 +4,14 @@ import { Calendar, type EventDropArg, type EventInput } from '@fullcalendar/core
 import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import frLocale from '@fullcalendar/core/locales/fr';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 import {
   GestionService,
   messageErreur,
   type Abonnement,
+  type FeuilleRoute,
   type Livraison,
   type Tournee,
 } from '../../core/gestion.service';
@@ -34,6 +37,9 @@ import {
           @for (abonnement of abonnements(); track abonnement.id) { <option [value]="abonnement.id">{{ abonnement.adherent.nom }} · {{ abonnement.produit.nom }}</option> }
         </select>
         <button class="bouton" type="button" [disabled]="!abonnementId" (click)="generer()">Générer</button>
+        <input name="datePdf" type="date" [(ngModel)]="datePdf" />
+        <button class="bouton" type="button" [disabled]="!tourneeId || !datePdf" (click)="pdfFeuille()">Feuille de route PDF</button>
+        <button class="bouton" type="button" [disabled]="!datePdf" (click)="pdfListe()">Liste PDF</button>
       </div>
 
       <div #calendrier class="calendrier"></div>
@@ -131,4 +137,31 @@ export class GestionCalendrier {
     catch (erreur) { this.erreur.set(messageErreur(erreur)); }
   }
 
+  protected async pdfFeuille(): Promise<void> {
+    try {
+      const feuille: FeuilleRoute = await this.service.feuilleDeRoute(this.tourneeId, this.datePdf);
+      const doc = new jsPDF();
+      doc.text(`Feuille de route - ${feuille.tournee.nom} - ${feuille.date}`, 14, 16);
+      autoTable(doc, {
+        startY: 24,
+        head: [['Ordre', 'Depot', 'Adresse', 'Paniers', 'Referent']],
+        body: feuille.arrets.map((a) => [String(a.ordre), a.depot.nom, `${a.depot.adresse}, ${a.depot.codePostal} ${a.depot.ville}`, String(a.paniers), a.depot.referent ?? '']),
+      });
+      doc.save(`feuille-route-${feuille.tournee.nomCourt ?? feuille.tournee.id}-${feuille.date}.pdf`);
+    } catch (erreur) { this.erreur.set(messageErreur(erreur)); }
+  }
+
+  protected async pdfListe(): Promise<void> {
+    try {
+      const livraisons = await this.service.livraisons({ date: this.datePdf, ...(this.tourneeId ? { tourneeId: this.tourneeId } : {}) });
+      const doc = new jsPDF();
+      doc.text(`Liste de preparation - ${this.datePdf}`, 14, 16);
+      autoTable(doc, {
+        startY: 24,
+        head: [['Depot', 'Adherent', 'Panier', 'Tournee']],
+        body: livraisons.map((l) => [l.abonnement.depot.nom, `${l.abonnement.adherent.prenom} ${l.abonnement.adherent.nom}`, l.abonnement.produit.nom, l.abonnement.tournee?.nom ?? '']),
+      });
+      doc.save(`liste-preparation-${this.datePdf}.pdf`);
+    } catch (erreur) { this.erreur.set(messageErreur(erreur)); }
+  }
 }
