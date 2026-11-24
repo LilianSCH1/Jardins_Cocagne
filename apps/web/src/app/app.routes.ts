@@ -19,6 +19,16 @@ function ecran(chemin: string, titre: string): Route {
   };
 }
 
+function gestion(chemin: string, titre: string, composant: () => Promise<unknown>): Route {
+  return {
+    path: chemin.replace(/^\//, ''),
+    title: `${titre} · Jardins de Cocagne`,
+    canActivate: [roleGuard],
+    data: { titre, roles: rolesAutorises(chemin) },
+    loadComponent: composant as Route['loadComponent'],
+  };
+}
+
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'a_propos' },
 
@@ -60,13 +70,18 @@ export const routes: Routes = [
   },
 
   ecran('/gestion', 'Accueil'),
-  ecran('/gestion/adherents', 'Adhérents'),
-  ecran('/gestion/abonnements', 'Abonnements'),
-  ecran('/gestion/depots', 'Dépôts'),
-  ecran('/gestion/tournees', 'Tournées'),
+  gestion('/gestion/adherents', 'Adhérents', () =>
+    import('./pages/gestion/adherents').then((module) => module.GestionAdherents)),
+  gestion('/gestion/abonnements', 'Abonnements', () =>
+    import('./pages/gestion/abonnements').then((module) => module.GestionAbonnements)),
+  gestion('/gestion/depots', 'Dépôts', () =>
+    import('./pages/gestion/depots-tournees').then((module) => module.GestionDepotsTournees)),
+  gestion('/gestion/tournees', 'Tournées', () =>
+    import('./pages/gestion/depots-tournees').then((module) => module.GestionDepotsTournees)),
   ecran('/gestion/calendrier', 'Calendrier'),
   ecran('/gestion/reglements', 'Règlements'),
-  ecran('/gestion/reglages', 'Réglages'),
+  gestion('/gestion/reglages', 'Réglages', () =>
+    import('./pages/gestion/reglages').then((module) => module.Reglages)),
   ecran('/tournee', 'Ma tournée'),
   ecran('/factures', 'Mes factures'),
   ecran('/api', 'Documentation API'),
