@@ -163,7 +163,12 @@ export function routesCalendrier(prisma: PrismaClient): Router {
       });
       res.json({ donnees: { ...livraison, date: isoDate(livraison.date) } });
     } catch (erreur) {
-      if (typeof erreur === 'object' && erreur !== null && 'code' in erreur && erreur.code === 'P2002') {
+      if (
+        typeof erreur === 'object' &&
+        erreur !== null &&
+        'code' in erreur &&
+        erreur.code === 'P2002'
+      ) {
         throw new ErreurApi(409, 'date_occupee', 'Une livraison existe déjà à cette date.');
       }
       throw erreur;
@@ -256,10 +261,7 @@ async function calculer(
 ): Promise<ResultatCalendrier> {
   const debut = new Date(Math.max(abonnement.debut.getTime(), abonnement.saison.debut.getTime()));
   const fin = new Date(
-    Math.min(
-      (abonnement.fin ?? abonnement.saison.fin).getTime(),
-      abonnement.saison.fin.getTime(),
-    ),
+    Math.min((abonnement.fin ?? abonnement.saison.fin).getTime(), abonnement.saison.fin.getTime()),
   );
   const fermetures = await tx.fermeture.findMany({
     where: { jardinId, date: { gte: debut, lte: fin } },

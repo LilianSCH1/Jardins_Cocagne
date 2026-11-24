@@ -32,7 +32,9 @@ export function numeroSemaine(valeur: Date): number {
 }
 
 export function cleSemaine(valeur: Date): string {
-  const jeudi = new Date(Date.UTC(valeur.getUTCFullYear(), valeur.getUTCMonth(), valeur.getUTCDate()));
+  const jeudi = new Date(
+    Date.UTC(valeur.getUTCFullYear(), valeur.getUTCMonth(), valeur.getUTCDate()),
+  );
   jeudi.setUTCDate(jeudi.getUTCDate() + 4 - (jeudi.getUTCDay() || 7));
   return `${jeudi.getUTCFullYear()}-W${String(numeroSemaine(valeur)).padStart(2, '0')}`;
 }
@@ -57,7 +59,10 @@ export function joursFeries(annees: readonly number[]): JourFerie[] {
         .map((jour) => ({ date: jour.date.slice(0, 10), motif: jour.name }));
       const paques = jours.find((jour) => jour.motif === 'Lundi de Pâques');
       if (paques) {
-        jours.push({ date: isoDate(ajouterJours(dateSeule(paques.date), -3)), motif: 'Vendredi saint' });
+        jours.push({
+          date: isoDate(ajouterJours(dateSeule(paques.date), -3)),
+          motif: 'Vendredi saint',
+        });
       }
       jours.push({ date: `${annee}-12-26`, motif: 'Deuxième jour de Noël' });
       return jours;

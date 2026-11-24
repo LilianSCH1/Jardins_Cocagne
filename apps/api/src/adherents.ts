@@ -102,7 +102,8 @@ export function routesAdherents(prisma: PrismaClient): Router {
         data: {
           ...donnees,
           email: donnees.email === undefined ? undefined : (donnees.email ?? null),
-          categorieId: donnees.categorieId === undefined ? undefined : (donnees.categorieId ?? null),
+          categorieId:
+            donnees.categorieId === undefined ? undefined : (donnees.categorieId ?? null),
         },
         select: selection,
       }),
@@ -114,7 +115,9 @@ export function routesAdherents(prisma: PrismaClient): Router {
     const { id: jardinId } = jardinDe(req);
     try {
       await dansJardin(prisma, jardinId, (tx) =>
-        tx.adherent.delete({ where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } } }),
+        tx.adherent.delete({
+          where: { jardinId_id: { jardinId, id: parametre(req.params['id']) } },
+        }),
       );
     } catch {
       throw new ErreurApi(
@@ -280,7 +283,11 @@ export function routesAdhesions(prisma: PrismaClient): Router {
       });
     });
     res.status(201).json({
-      donnees: { ...adhesion, payeeLe: adhesion.payeeLe ? isoDate(adhesion.payeeLe) : null, montant: adhesion.montant ? Number(adhesion.montant) : null },
+      donnees: {
+        ...adhesion,
+        payeeLe: adhesion.payeeLe ? isoDate(adhesion.payeeLe) : null,
+        montant: adhesion.montant ? Number(adhesion.montant) : null,
+      },
     });
   });
 
@@ -316,7 +323,12 @@ async function calculerMontant(
     }),
   ]);
   if (!type) throw ErreurApi.introuvable("Ce type d'adhésion n'existe pas.");
-  if (payeeLe && jardin?.dateCharniere && jardin.tarifTrimestriel && payeeLe.slice(5) > jardin.dateCharniere) {
+  if (
+    payeeLe &&
+    jardin?.dateCharniere &&
+    jardin.tarifTrimestriel &&
+    payeeLe.slice(5) > jardin.dateCharniere
+  ) {
     return jardin.tarifTrimestriel;
   }
   return type.montant;
