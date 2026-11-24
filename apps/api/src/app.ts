@@ -4,7 +4,12 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 
-import { routesAdherents } from './adherents.js';
+import {
+  routesAdherents,
+  routesAdhesions,
+  routesCategories,
+  routesTypesAdhesion,
+} from './adherents.js';
 import { authentifier, routesAuth } from './auth.js';
 import { resoudreJardin } from './contexte.js';
 import { verifierCsrf } from './csrf.js';
@@ -63,6 +68,9 @@ export function creerApp({
   parJardin.use(verifierCsrf);
   parJardin.use('/reglages', routesReglages(prisma));
   parJardin.use('/adherents', routesAdherents(prisma));
+  parJardin.use('/categories', routesCategories(prisma));
+  parJardin.use('/types-adhesion', routesTypesAdhesion(prisma));
+  parJardin.use('/adhesions', routesAdhesions(prisma));
   app.use('/api/v1', parJardin);
 
   app.use(routeInconnue);

@@ -225,6 +225,8 @@ model Adhesion {
   typeAdhesionId String    @map("type_adhesion_id") @db.Uuid
   saisonId       String    @map("saison_id") @db.Uuid
   payeeLe        DateTime? @map("payee_le") @db.Date
+  /// Montant appliqué au moment de l'adhésion (tarif plein ou trimestriel).
+  montant        Decimal?  @db.Decimal(8, 2)
 
   jardin       Jardin       @relation(fields: [jardinId], references: [id], onDelete: Restrict)
   adherent     Adherent     @relation(fields: [jardinId, adherentId], references: [jardinId, id], onDelete: Cascade)
