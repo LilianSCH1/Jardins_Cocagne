@@ -47,4 +47,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+# Copie locale accidentelle du fichier d'environnement de l'API
+apps/api/.env 2
 docker-compose.override.yml
