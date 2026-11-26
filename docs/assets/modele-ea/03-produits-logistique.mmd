@@ -1,0 +1,32 @@
+flowchart TB
+  JARDIN["JARDIN"]
+  CLIENT["CLIENT"]
+  SAISON["SAISON"]
+  PRODUIT["PRODUIT"]
+  ABO["ABONNEMENT"]
+  DEPOT["DEPOT"]
+  TOURNEE["TOURNEE"]
+  LIV["LIVRAISON"]
+  DESSERVIR(["DESSERVIR (ordre)"])
+
+  JARDIN ---|"1,1 / vendre / 0,n"| PRODUIT
+  JARDIN ---|"1,1 / accueillir / 0,n"| DEPOT
+  JARDIN ---|"1,1 / organiser / 0,n"| TOURNEE
+
+  CLIENT ---|"0,n / souscrire / 1,1"| ABO
+  SAISON ---|"0,n / couvrir / 1,1"| ABO
+  PRODUIT ---|"0,n / porter sur / 1,1"| ABO
+  DEPOT ---|"0,n / livrer par défaut / 1,1"| ABO
+  TOURNEE ---|"0,n / suivre par défaut / 0,1"| ABO
+
+  ABO ---|"1,n / générer / 1,1"| LIV
+  DEPOT ---|"0,n / être livré dans / 1,1"| LIV
+  TOURNEE ---|"0,n / être livré par / 1,1"| LIV
+
+  TOURNEE ---|"1,n"| DESSERVIR
+  DESSERVIR ---|"0,n"| DEPOT
+
+  classDef entite fill:#eef7d9,stroke:#5a7d1e,stroke-width:1.5px,color:#1d2a0e;
+  classDef association fill:#fff7e6,stroke:#b8860b,stroke-width:1.5px,color:#5a3d00;
+  class JARDIN,CLIENT,SAISON,PRODUIT,ABO,DEPOT,TOURNEE,LIV entite;
+  class DESSERVIR association;
