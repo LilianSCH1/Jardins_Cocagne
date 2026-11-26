@@ -1,0 +1,28 @@
+flowchart TB
+  JARDIN["JARDIN"]
+  ROLE["ROLE"]
+  UTIL["UTILISATEUR"]
+  CLIENT["CLIENT"]
+  CAT["CATEGORIE_CLIENT"]
+  SAISON["SAISON"]
+  TYPE["TYPE_ADHESION"]
+  ADH["ADHESION"]
+  FERM["FERMETURE"]
+
+  JARDIN ---|"1,1 / employer / 0,n"| UTIL
+  JARDIN ---|"1,1 / enregistrer / 0,n"| CLIENT
+  JARDIN ---|"1,1 / classer / 0,n"| CAT
+  JARDIN ---|"1,1 / posséder / 0,n"| SAISON
+  JARDIN ---|"1,1 / proposer / 0,n"| TYPE
+  JARDIN ---|"1,1 / définir / 0,n"| FERM
+
+  ROLE ---|"0,n / attribuer / 1,1"| UTIL
+  UTIL ---|"0,1 / rattacher / 0,1"| CLIENT
+  CAT ---|"0,n / classer / 0,1"| CLIENT
+
+  CLIENT ---|"0,n / souscrire / 1,1"| ADH
+  SAISON ---|"0,n / valider / 1,1"| ADH
+  TYPE ---|"0,n / choisir / 1,1"| ADH
+
+  classDef entite fill:#eef7d9,stroke:#5a7d1e,stroke-width:1.5px,color:#1d2a0e;
+  class JARDIN,ROLE,UTIL,CLIENT,CAT,SAISON,TYPE,ADH,FERM entite;
