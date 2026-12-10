@@ -56,6 +56,17 @@ const ACCUEILS: Readonly<Record<Role, string>> = {
 const ROLE_DEMO_PAR_DEFAUT: RoleApi = 'direction';
 /** Retenu le temps de l'onglet : la personne a choisi de rester visiteur. */
 const CLE_VISITEUR = 'cocagne-demo-visiteur';
+/**
+ * Rôles proposés quand l'API ne répond pas : la démonstration reste affichée plutôt
+ * qu'un « Se connecter » qui ne mènerait nulle part (rendus 15 à 17, sans connexion).
+ */
+const ROLES_DEMO_HORS_LIGNE: readonly Role[] = [
+  'direction',
+  'salarie',
+  'benevole',
+  'livreur',
+  'adherent',
+];
 
 /** Libellé d'un rôle, par exemple « bénévole ». */
 export function libelleRole(role: Role): string {
@@ -113,6 +124,11 @@ export class SessionService {
   /** Vrai quand l'accès de démonstration remplace la connexion. */
   readonly estDemo = computed(() => this.rolesDemo().length > 0);
 
+  private readonly serveurInjoignableInterne = signal(false);
+
+  /** Vrai quand l'API n'a pas répondu au démarrage (non lancée, ou en panne). */
+  readonly serveurInjoignable = this.serveurInjoignableInterne.asReadonly();
+
   /**
    * Lit la session ouverte, au démarrage de l'application. Ne lève jamais.
    *
@@ -120,12 +136,16 @@ export class SessionService {
    * directement dans l'application, sans écran de connexion.
    */
   async charger(): Promise<void> {
+    let injoignable = false;
     const [moi, demo] = await Promise.all([
       this.lire<Utilisateur>('/api/v1/auth/moi'),
-      this.lire<RolesDemo>('/api/v1/auth/demo'),
+      this.lire<RolesDemo>('/api/v1/auth/demo', () => (injoignable = true)),
     ]);
     this.utilisateurInterne.set(moi ?? null);
-    this.rolesDemoInterne.set(demo ? ['visiteur', ...demo.roles] : []);
+    this.serveurInjoignableInterne.set(injoignable);
+    if (demo) this.rolesDemoInterne.set(['visiteur', ...demo.roles]);
+    else if (injoignable) this.rolesDemoInterne.set(['visiteur', ...ROLES_DEMO_HORS_LIGNE]);
+    else this.rolesDemoInterne.set([]);
 
     if (!moi && demo?.roles.includes(ROLE_DEMO_PAR_DEFAUT) && !resteVisiteur()) {
       await this.essayer(ROLE_DEMO_PAR_DEFAUT);
@@ -151,10 +171,26 @@ export class SessionService {
     }
   }
 
-  private async lire<T>(url: string): Promise<T | undefined> {
+  /**
+   * Démonstration : ouvre un rôle autorisé sur l'écran demandé, pour qu'un lien direct
+   * (par exemple /gestion/depots) s'ouvre sans passer par le choix du rôle.
+   * La direction est préférée quand elle est autorisée. Renvoie vrai si c'est fait.
+   */
+  async essayerPour(roles: readonly Role[]): Promise<boolean> {
+    const possibles = roles.filter(
+      (role) => role !== 'visiteur' && this.rolesDemo().includes(role),
+    );
+    const role = possibles.includes(ROLE_DEMO_PAR_DEFAUT) ? ROLE_DEMO_PAR_DEFAUT : possibles[0];
+    return role ? this.essayer(role) : false;
+  }
+
+  private async lire<T>(url: string, siInjoignable?: () => void): Promise<T | undefined> {
     try {
       return (await firstValueFrom(this.http.get<Reponse<T>>(url))).donnees;
-    } catch {
+    } catch (erreur) {
+      if (erreur instanceof HttpErrorResponse && (erreur.status === 0 || erreur.status >= 500)) {
+        siInjoignable?.();
+      }
       return undefined;
     }
   }

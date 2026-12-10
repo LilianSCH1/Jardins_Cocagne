@@ -378,6 +378,15 @@ body {
   }
 }
 
+.compte-panneau .demo-role[aria-current='true'] {
+  color: var(--citron);
+  font-weight: 600;
+
+  .mat-icon {
+    color: var(--citron);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

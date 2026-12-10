@@ -32,8 +32,11 @@
       <button
         type="button"
         class="topbar__compte verre"
-        [matMenuTriggerFor]="compte"
-        [attr.aria-label]="'Mon compte : ' + session.etiquette()"
+        [matMenuTriggerFor]="session.estDemo() ? demo : compte"
+        [attr.aria-label]="
+          (session.estDemo() ? 'Voir en tant que… Rôle actuel : ' : 'Mon compte : ') +
+          session.etiquette()
+        "
         aria-haspopup="menu"
       >
         <span class="topbar__avatar" aria-hidden="true">{{ initiale() }}</span>
@@ -62,20 +65,18 @@
       <span>Mes factures</span>
     </a>
   }
-  @if (session.estDemo()) {
-    <button mat-menu-item [matMenuTriggerFor]="demo">
-      <mat-icon aria-hidden="true">switch_account</mat-icon>
-      <span>Voir en tant que…</span>
-    </button>
-  } @else {
-    <button mat-menu-item (click)="seDeconnecter()">
-      <mat-icon aria-hidden="true">logout</mat-icon>
-      <span>Se déconnecter</span>
-    </button>
-  }
+  <button mat-menu-item (click)="seDeconnecter()">
+    <mat-icon aria-hidden="true">logout</mat-icon>
+    <span>Se déconnecter</span>
+  </button>
 </mat-menu>
 
-<mat-menu #demo="matMenu" xPosition="before">
+<mat-menu #demo="matMenu" class="compte-panneau" xPosition="before">
+  @if (session.serveurInjoignable()) {
+    <div class="compte-entete">
+      <span>Serveur injoignable · relancez l'API</span>
+    </div>
+  }
   @for (role of session.rolesDemo(); track role) {
     <button
       mat-menu-item
