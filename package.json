@@ -37,7 +37,8 @@
   "packageManager": "npm@11.8.0",
   "overrides": {
     "@prisma/config@6.19.3": {
-      "deepmerge-ts": "8.0.2"
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.6"
     }
   },
   "devDependencies": {
