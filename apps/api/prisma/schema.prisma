@@ -35,6 +35,14 @@ enum StatutLivraison {
   livree
   absence
   reportee
+  /// Absence annoncée par l'adhérent depuis son espace : le panier n'est pas préparé.
+  absence_signalee
+}
+
+enum StatutNotification {
+  en_attente
+  envoyee
+  echec
 }
 
 enum CategorieDepot {
@@ -90,6 +98,7 @@ model Jardin {
   arretsTournees ArretTournee[]
   abonnements    Abonnement[]
   livraisons     Livraison[]
+  notifications  Notification[]
 
   @@map("jardins")
 }
@@ -192,24 +201,31 @@ model TypeAdhesion {
 }
 
 model Adherent {
-  id            String   @id @default(uuid()) @db.Uuid
-  jardinId      String   @map("jardin_id") @db.Uuid
-  utilisateurId String?  @map("utilisateur_id") @db.Uuid
-  categorieId   String?  @map("categorie_id") @db.Uuid
-  nom           String
-  prenom        String
-  email         String?  @db.VarChar(254)
-  telephone     String?  @db.VarChar(20)
-  adresse       String?
-  codePostal    String   @map("code_postal") @db.Char(5)
-  ville         String
-  creeLe        DateTime @default(now()) @map("cree_le") @db.Timestamptz(6)
+  id              String    @id @default(uuid()) @db.Uuid
+  jardinId        String    @map("jardin_id") @db.Uuid
+  utilisateurId   String?   @map("utilisateur_id") @db.Uuid
+  categorieId     String?   @map("categorie_id") @db.Uuid
+  nom             String
+  prenom          String
+  email           String?   @db.VarChar(254)
+  telephone       String?   @db.VarChar(20)
+  adresse         String?
+  codePostal      String    @map("code_postal") @db.Char(5)
+  ville           String
+  /// Consentements RGPD : informations du jardin par e-mail et par SMS.
+  accepteMails    Boolean   @default(false) @map("accepte_mails")
+  accepteSms      Boolean   @default(false) @map("accepte_sms")
+  consentementLe  DateTime? @map("consentement_le") @db.Timestamptz(6)
+  /// Secret du lien iCal : il donne accès en lecture aux seules dates de livraison.
+  jetonCalendrier String?   @unique @map("jeton_calendrier") @db.VarChar(64)
+  creeLe          DateTime  @default(now()) @map("cree_le") @db.Timestamptz(6)
 
-  jardin      Jardin           @relation(fields: [jardinId], references: [id], onDelete: Restrict)
-  utilisateur Utilisateur?     @relation(fields: [jardinId, utilisateurId], references: [jardinId, id], onDelete: Restrict)
-  categorie   CategorieClient? @relation(fields: [jardinId, categorieId], references: [jardinId, id], onDelete: Restrict)
-  adhesions   Adhesion[]
-  abonnements Abonnement[]
+  jardin        Jardin           @relation(fields: [jardinId], references: [id], onDelete: Restrict)
+  utilisateur   Utilisateur?     @relation(fields: [jardinId, utilisateurId], references: [jardinId, id], onDelete: Restrict)
+  categorie     CategorieClient? @relation(fields: [jardinId, categorieId], references: [jardinId, id], onDelete: Restrict)
+  adhesions     Adhesion[]
+  abonnements   Abonnement[]
+  notifications Notification[]
 
   @@unique([jardinId, id])
   @@unique([jardinId, utilisateurId])
@@ -345,16 +361,19 @@ model Abonnement {
   @@unique([jardinId, adherentId, saisonId, produitId])
   @@index([jardinId, adherentId])
   @@index([jardinId, depotId])
+  @@index([jardinId, tourneeId])
   @@map("abonnements")
 }
 
 /// Livraison prévue d'un abonnement à une date.
 model Livraison {
-  id           String          @id @default(uuid()) @db.Uuid
-  jardinId     String          @map("jardin_id") @db.Uuid
-  abonnementId String          @map("abonnement_id") @db.Uuid
-  date         DateTime        @db.Date
-  statut       StatutLivraison @default(prevue)
+  id                String          @id @default(uuid()) @db.Uuid
+  jardinId          String          @map("jardin_id") @db.Uuid
+  abonnementId      String          @map("abonnement_id") @db.Uuid
+  date              DateTime        @db.Date
+  statut            StatutLivraison @default(prevue)
+  /// Moment où l'adhérent a annoncé son absence.
+  absenceSignaleeLe DateTime?       @map("absence_signalee_le") @db.Timestamptz(6)
 
   jardin     Jardin     @relation(fields: [jardinId], references: [id], onDelete: Restrict)
   abonnement Abonnement @relation(fields: [jardinId, abonnementId], references: [jardinId, id], onDelete: Cascade)
@@ -362,4 +381,25 @@ model Livraison {
   @@unique([abonnementId, date])
   @@index([jardinId, date])
   @@map("livraisons")
+}
+
+/// File d'envoi des e-mails : écrite dans la transaction métier, envoyée par le travailleur.
+model Notification {
+  id           String             @id @default(uuid()) @db.Uuid
+  jardinId     String             @map("jardin_id") @db.Uuid
+  adherentId   String?            @map("adherent_id") @db.Uuid
+  destinataire String             @db.VarChar(254)
+  sujet        String
+  corps        String
+  statut       StatutNotification @default(en_attente)
+  tentatives   Int                @default(0)
+  erreur       String?
+  creeLe       DateTime           @default(now()) @map("cree_le") @db.Timestamptz(6)
+  envoyeeLe    DateTime?          @map("envoyee_le") @db.Timestamptz(6)
+
+  jardin   Jardin    @relation(fields: [jardinId], references: [id], onDelete: Restrict)
+  adherent Adherent? @relation(fields: [jardinId, adherentId], references: [jardinId, id], onDelete: Cascade)
+
+  @@index([jardinId, statut])
+  @@map("notifications")
 }
