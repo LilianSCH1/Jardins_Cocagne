@@ -16,6 +16,7 @@ import { routesDepots, routesTournees } from './depots.js';
 import { authentifier, routesAuth } from './auth.js';
 import { resoudreJardin } from './contexte.js';
 import { verifierCsrf } from './csrf.js';
+import { routesEspaceAdherent } from './espace-adherent.js';
 import { gererErreurs, routeInconnue } from './erreurs.js';
 import { routesInscription } from './inscription.js';
 import { routesJardins } from './jardins.js';
@@ -86,11 +87,12 @@ export function creerApp({
   parJardin.use('/produits', routesProduits(prisma));
   parJardin.use('/abonnements', routesAbonnements(prisma));
   parJardin.use(routesCalendrier(prisma));
-  // Phase 3 : inscription ouverte aux visiteurs.
+  // Phase 3 : inscription ouverte aux visiteurs et espace de l'adhérent connecté.
   parJardin.use(
     '/inscription',
     routesInscription(prisma, { maintenant, limite: limiteInscriptions }),
   );
+  parJardin.use('/moi', routesEspaceAdherent(prisma, { maintenant }));
   app.use('/api/v1', parJardin);
 
   app.use(routeInconnue);
