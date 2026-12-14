@@ -196,7 +196,13 @@ export function routesCalendrier(prisma: PrismaClient): Router {
       });
       if (!tournee) throw ErreurApi.introuvable("Cette tournée n'existe pas.");
       const livraisons = await tx.livraison.findMany({
-        where: { jardinId, date: dateSeule(date), abonnement: { tourneeId } },
+        // Un adhérent qui a annoncé son absence n'a pas de panier à déposer.
+        where: {
+          jardinId,
+          date: dateSeule(date),
+          statut: { not: 'absence_signalee' },
+          abonnement: { tourneeId },
+        },
         include: { abonnement: { include: { adherent: true, produit: true } } },
       });
       const parDepot = new Map<string, typeof livraisons>();

@@ -142,6 +142,16 @@ export function routesEspaceAdherent(prisma: PrismaClient, options: OptionsEspac
     } satisfies Reponse<unknown>);
   });
 
+  routeur.post('/livraisons/:id/absence', async (req, res) => {
+    await basculerAbsence(prisma, req, options, true);
+    res.status(204).end();
+  });
+
+  routeur.delete('/livraisons/:id/absence', async (req, res) => {
+    await basculerAbsence(prisma, req, options, false);
+    res.status(204).end();
+  });
+
   return routeur;
 }
 
@@ -179,4 +189,57 @@ function ficheVisible(a: FicheAdherent) {
     accepteSms: a.accepteSms,
     consentementLe: a.consentementLe?.toISOString() ?? null,
   };
+}
+
+async function basculerAbsence(
+  prisma: PrismaClient,
+  req: Request,
+  options: OptionsEspace,
+  absent: boolean,
+): Promise<void> {
+  const { jardinId, adherent } = await contexte(prisma, req);
+  const id = parametre(req.params['id']);
+  const maintenant = options.maintenant();
+  await dansJardin(prisma, jardinId, async (tx) => {
+    const [ligne] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT l.id FROM livraisons l
+      JOIN abonnements a ON a.jardin_id = l.jardin_id AND a.id = l.abonnement_id
+      WHERE l.jardin_id = ${jardinId}::uuid AND l.id = ${id}::uuid
+        AND a.adherent_id = ${adherent.id}::uuid
+      FOR UPDATE OF l`;
+    if (!ligne) throw ErreurApi.introuvable("Cette livraison n'existe pas.");
+    const livraison = await tx.livraison.findUniqueOrThrow({
+      where: { id },
+      include: { abonnement: { select: { statut: true } } },
+    });
+    const date = isoDate(livraison.date);
+    if (livraison.abonnement.statut !== 'actif' || date < premierJourModifiable(maintenant)) {
+      throw new ErreurApi(
+        409,
+        'livraison_figee',
+        'Cette livraison est trop proche ou déjà passée : contactez le jardin.',
+      );
+    }
+    if (absent && !['prevue', 'reportee'].includes(livraison.statut)) {
+      throw new ErreurApi(409, 'absence_impossible', 'Une absence est déjà notée pour ce panier.');
+    }
+    if (!absent && livraison.statut !== 'absence_signalee') {
+      throw new ErreurApi(409, 'aucune_absence', 'Aucune absence n’est annoncée pour ce panier.');
+    }
+    await tx.livraison.update({
+      where: { id },
+      data: absent
+        ? { statut: 'absence_signalee', absenceSignaleeLe: maintenant }
+        : { statut: 'prevue', absenceSignaleeLe: null },
+    });
+  });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Identifiant de l'URL ; un identifiant mal formé désigne une ressource introuvable. */
+function parametre(valeur: string | string[] | undefined): string {
+  const id = Array.isArray(valeur) ? (valeur[0] ?? '') : (valeur ?? '');
+  if (!UUID.test(id)) throw ErreurApi.introuvable('Cette ressource n’existe pas.');
+  return id;
 }
