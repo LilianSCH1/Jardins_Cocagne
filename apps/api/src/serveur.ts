@@ -21,6 +21,7 @@ const serveur = creerApp({
   jardinParDefaut: config.JARDIN_PAR_DEFAUT,
   cookieSecurise: config.NODE_ENV === 'production',
   limiteConnexions: config.LIMITE_CONNEXIONS,
+  limiteInscriptions: config.LIMITE_INSCRIPTIONS,
 }).listen(config.PORT, () => {
   journal.info(`API prête sur http://localhost:${config.PORT}/api/sante`);
 });

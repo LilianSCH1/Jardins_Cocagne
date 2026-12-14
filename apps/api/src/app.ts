@@ -17,6 +17,7 @@ import { authentifier, routesAuth } from './auth.js';
 import { resoudreJardin } from './contexte.js';
 import { verifierCsrf } from './csrf.js';
 import { gererErreurs, routeInconnue } from './erreurs.js';
+import { routesInscription } from './inscription.js';
 import { routesJardins } from './jardins.js';
 import { routesReglages } from './reglages.js';
 
@@ -27,6 +28,10 @@ export interface Dependances {
   readonly jardinParDefaut?: string;
   readonly cookieSecurise?: boolean;
   readonly limiteConnexions?: number;
+  /** Inscriptions en ligne permises par adresse IP et par heure. */
+  readonly limiteInscriptions?: number;
+  /** Horloge, fixée par les tests. */
+  readonly maintenant?: () => Date;
 }
 
 export const VERSION_API = '0.2.0';
@@ -41,6 +46,8 @@ export function creerApp({
   jardinParDefaut,
   cookieSecurise = false,
   limiteConnexions = 10,
+  limiteInscriptions = 5,
+  maintenant = () => new Date(),
 }: Dependances): Express {
   const app = express();
 
@@ -79,6 +86,11 @@ export function creerApp({
   parJardin.use('/produits', routesProduits(prisma));
   parJardin.use('/abonnements', routesAbonnements(prisma));
   parJardin.use(routesCalendrier(prisma));
+  // Phase 3 : inscription ouverte aux visiteurs.
+  parJardin.use(
+    '/inscription',
+    routesInscription(prisma, { maintenant, limite: limiteInscriptions }),
+  );
   app.use('/api/v1', parJardin);
 
   app.use(routeInconnue);
