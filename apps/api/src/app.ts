@@ -18,6 +18,7 @@ import { resoudreJardin } from './contexte.js';
 import { verifierCsrf } from './csrf.js';
 import { routesEspaceAdherent } from './espace-adherent.js';
 import { gererErreurs, routeInconnue } from './erreurs.js';
+import { routesIcal } from './ical.js';
 import { routesInscription } from './inscription.js';
 import { routesJardins } from './jardins.js';
 import { routesReglages } from './reglages.js';
@@ -75,6 +76,8 @@ export function creerApp({
   const parJardin = Router();
   parJardin.use(resoudreJardin(prisma, jardinParDefaut), authentifier(prisma));
   parJardin.use('/auth', routesAuth(prisma, { cookieSecurise, limiteConnexions }));
+  // Lien iCal lu par les agendas : lecture seule, protégée par son jeton secret.
+  parJardin.use('/ical', routesIcal(prisma));
   // Toutes les écritures suivantes exigent le jeton CSRF de la session same-origin.
   parJardin.use(verifierCsrf);
   parJardin.use('/reglages', routesReglages(prisma));

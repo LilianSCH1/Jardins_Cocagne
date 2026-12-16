@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import type { PrismaClient } from '@prisma/client';
 import { schemaChangementDepot, schemaPreferences, type Reponse } from '@cocagne/shared';
 import { Router, type Request } from 'express';
@@ -291,6 +293,20 @@ export function routesEspaceAdherent(prisma: PrismaClient, options: OptionsEspac
       .json({ donnees: export_ });
   });
 
+  /** Lien d'abonnement iCal ; créé à la première demande. */
+  routeur.get('/calendrier', async (req, res) => {
+    const { jardinId, adherent } = await contexte(prisma, req);
+    const jeton = adherent.jetonCalendrier ?? (await nouveauJeton(prisma, jardinId, adherent.id));
+    res.set('Cache-Control', 'no-store').json({ donnees: { url: `/api/v1/ical/${jeton}.ics` } });
+  });
+
+  /** Nouveau lien : l'ancien cesse aussitôt de fonctionner (lien partagé par erreur…). */
+  routeur.post('/calendrier/renouveler', async (req, res) => {
+    const { jardinId, adherent } = await contexte(prisma, req);
+    const jeton = await nouveauJeton(prisma, jardinId, adherent.id);
+    res.set('Cache-Control', 'no-store').json({ donnees: { url: `/api/v1/ical/${jeton}.ics` } });
+  });
+
   return routeur;
 }
 
@@ -382,6 +398,18 @@ async function basculerAbsence(
         : { statut: 'prevue', absenceSignaleeLe: null },
     });
   });
+}
+
+async function nouveauJeton(prisma: PrismaClient, jardinId: string, adherentId: string) {
+  // 32 octets aléatoires : 43 caractères base64url, impossibles à deviner.
+  const jeton = randomBytes(32).toString('base64url');
+  await dansJardin(prisma, jardinId, (tx) =>
+    tx.adherent.update({
+      where: { jardinId_id: { jardinId, id: adherentId } },
+      data: { jetonCalendrier: jeton },
+    }),
+  );
+  return jeton;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
