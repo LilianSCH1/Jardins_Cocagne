@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { schemaChangementDepot, type Reponse } from '@cocagne/shared';
+import { schemaChangementDepot, schemaPreferences, type Reponse } from '@cocagne/shared';
 import { Router, type Request } from 'express';
 import { rateLimit } from 'express-rate-limit';
 
@@ -226,6 +226,69 @@ export function routesEspaceAdherent(prisma: PrismaClient, options: OptionsEspac
       });
     });
     res.status(204).end();
+  });
+
+  routeur.patch('/preferences', async (req, res) => {
+    const donnees = valider(schemaPreferences, req.body);
+    const { jardinId, adherent } = await contexte(prisma, req);
+    const consentementChange =
+      (donnees.accepteMails !== undefined && donnees.accepteMails !== adherent.accepteMails) ||
+      (donnees.accepteSms !== undefined && donnees.accepteSms !== adherent.accepteSms);
+    const fiche = await dansJardin(prisma, jardinId, (tx) =>
+      tx.adherent.update({
+        where: { jardinId_id: { jardinId, id: adherent.id } },
+        data: {
+          ...donnees,
+          // Preuve du consentement (RGPD, art. 7) : date du dernier choix.
+          ...(consentementChange ? { consentementLe: options.maintenant() } : {}),
+        },
+      }),
+    );
+    res.json({ donnees: ficheVisible(fiche) } satisfies Reponse<unknown>);
+  });
+
+  /** Droit d'accès et de portabilité (RGPD, art. 15 et 20) : toutes les données de l'adhérent. */
+  routeur.get('/donnees', async (req, res) => {
+    const { jardinId, adherent } = await contexte(prisma, req);
+    const export_ = await dansJardin(prisma, jardinId, async (tx) => ({
+      exporteLe: options.maintenant().toISOString(),
+      adherent: ficheVisible(adherent),
+      compte: await tx.utilisateur.findFirst({
+        where: { jardinId, id: req.utilisateur!.id },
+        select: { email: true, nom: true, prenom: true, role: true, creeLe: true },
+      }),
+      adhesions: await tx.adhesion.findMany({
+        where: { jardinId, adherentId: adherent.id },
+        select: {
+          payeeLe: true,
+          montant: true,
+          saison: { select: { nom: true } },
+          typeAdhesion: { select: { nom: true } },
+        },
+      }),
+      abonnements: await tx.abonnement.findMany({
+        where: { jardinId, adherentId: adherent.id },
+        select: {
+          frequence: true,
+          debut: true,
+          fin: true,
+          statut: true,
+          produit: { select: { nom: true } },
+          depot: { select: { nom: true } },
+          saison: { select: { nom: true } },
+          livraisons: { select: { date: true, statut: true }, orderBy: { date: 'asc' } },
+        },
+      }),
+      emails: await tx.notification.findMany({
+        where: { jardinId, adherentId: adherent.id },
+        select: { sujet: true, statut: true, creeLe: true, envoyeeLe: true },
+        orderBy: { creeLe: 'asc' },
+      }),
+    }));
+    res
+      .set('Content-Disposition', 'attachment; filename="mes-donnees-cocagne.json"')
+      .set('Cache-Control', 'no-store')
+      .json({ donnees: export_ });
   });
 
   return routeur;
