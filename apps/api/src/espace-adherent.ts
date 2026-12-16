@@ -1,12 +1,14 @@
 import type { PrismaClient } from '@prisma/client';
-import type { Reponse } from '@cocagne/shared';
+import { schemaChangementDepot, type Reponse } from '@cocagne/shared';
 import { Router, type Request } from 'express';
+import { rateLimit } from 'express-rate-limit';
 
 import { exigerRole } from './auth.js';
 import { dansJardin, jardinDe, type Transaction } from './contexte.js';
-import { ErreurApi } from './erreurs.js';
+import { ErreurApi, valider } from './erreurs.js';
 import type { OptionsEspace } from './inscription.js';
 import { aujourdhuiParis, dateSeule, isoDate, premierJourModifiable } from './outils/dates.js';
+import { depotsDisponibles, reserverPlace, verifierAccesDepot } from './places.js';
 
 /**
  * Espace de l'adhérent connecté (`/api/v1/moi`). Chaque requête part du compte
@@ -152,6 +154,80 @@ export function routesEspaceAdherent(prisma: PrismaClient, options: OptionsEspac
     res.status(204).end();
   });
 
+  /** Dépôts où l'abonnement peut être déplacé : même jour de livraison, et de la place. */
+  routeur.get('/abonnements/:id/depots', async (req, res) => {
+    const { jardinId, adherent } = await contexte(prisma, req);
+    const depots = await dansJardin(prisma, jardinId, async (tx) => {
+      const abonnement = await abonnementDe(tx, jardinId, adherent.id, parametre(req.params['id']));
+      const tous = await depotsDisponibles(tx, jardinId, abonnement.saisonId);
+      return tous.filter(
+        (d) =>
+          d.id !== abonnement.depotId &&
+          !d.complet &&
+          d.jourLivraison === abonnement.tournee?.jourSemaine,
+      );
+    });
+    res.json({ donnees: depots } satisfies Reponse<unknown>);
+  });
+
+  /**
+   * Le mot de passe d'un dépôt réservé ne doit pas se deviner par essais : cinq
+   * échecs par heure et par adhérent, quelle que soit son adresse IP.
+   */
+  const limiteurDepot = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 5,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => req.utilisateur!.id,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (_req, _res, next) =>
+      next(
+        new ErreurApi(
+          429,
+          'trop_de_tentatives',
+          'Trop de tentatives de changement de dépôt. Réessayez dans une heure.',
+        ),
+      ),
+  });
+
+  routeur.put('/abonnements/:id/depot', limiteurDepot, async (req, res) => {
+    const { depotId, motDePasseDepot } = valider(schemaChangementDepot, req.body);
+    const { jardinId, adherent } = await contexte(prisma, req);
+    await dansJardin(prisma, jardinId, async (tx) => {
+      const abonnement = await abonnementDe(tx, jardinId, adherent.id, parametre(req.params['id']));
+      if (abonnement.statut !== 'actif') {
+        throw new ErreurApi(409, 'abonnement_inactif', 'Cet abonnement n’est pas actif.');
+      }
+      if (abonnement.depotId === depotId) {
+        throw new ErreurApi(400, 'meme_depot', 'Votre panier est déjà livré dans ce dépôt.');
+      }
+      const depot = await reserverPlace(tx, jardinId, depotId, abonnement.saisonId);
+      await verifierAccesDepot(depot, motDePasseDepot);
+      // Même jour de livraison : les dates déjà prévues restent valables.
+      const arret = await tx.arretTournee.findFirst({
+        where: {
+          jardinId,
+          depotId,
+          tournee: { jourSemaine: abonnement.tournee?.jourSemaine ?? -1 },
+        },
+        orderBy: { tournee: { nom: 'asc' } },
+      });
+      if (!arret) {
+        throw new ErreurApi(
+          409,
+          'jour_different',
+          'Ce dépôt n’est pas livré le même jour que le vôtre : contactez le jardin pour ce changement.',
+        );
+      }
+      await tx.abonnement.update({
+        where: { jardinId_id: { jardinId, id: abonnement.id } },
+        data: { depotId, tourneeId: arret.tourneeId },
+      });
+    });
+    res.status(204).end();
+  });
+
   return routeur;
 }
 
@@ -189,6 +265,16 @@ function ficheVisible(a: FicheAdherent) {
     accepteSms: a.accepteSms,
     consentementLe: a.consentementLe?.toISOString() ?? null,
   };
+}
+
+async function abonnementDe(tx: Transaction, jardinId: string, adherentId: string, id: string) {
+  // Filtre sur l'adhérent : l'abonnement d'un autre est « introuvable », pas « interdit ».
+  const abonnement = await tx.abonnement.findFirst({
+    where: { jardinId, id, adherentId },
+    include: { tournee: { select: { jourSemaine: true } } },
+  });
+  if (!abonnement) throw ErreurApi.introuvable("Cet abonnement n'existe pas.");
+  return abonnement;
 }
 
 async function basculerAbsence(
