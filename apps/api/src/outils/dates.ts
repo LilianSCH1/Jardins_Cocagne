@@ -81,3 +81,19 @@ export function bornesPeriode(
   }
   return { debut: `${annee + decalage}-04-01`, fin: `${annee + decalage + 1}-03-31` };
 }
+
+/**
+ * Jours de prévenance : une livraison ne se modifie plus (absence, changement de
+ * dépôt) à moins de deux jours, car le panier est en préparation la veille.
+ */
+export const DELAI_PREVENANCE_JOURS = 2;
+
+/** Date civile du jour à Paris, quel que soit le fuseau du serveur. */
+export function aujourdhuiParis(maintenant: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(maintenant);
+}
+
+/** Première date de livraison que l'adhérent peut encore modifier. */
+export function premierJourModifiable(maintenant: Date): string {
+  return isoDate(ajouterJours(dateSeule(aujourdhuiParis(maintenant)), DELAI_PREVENANCE_JOURS));
+}

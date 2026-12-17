@@ -12,6 +12,8 @@ const schema = z.object({
   JARDIN_PAR_DEFAUT: z.string().optional(),
   /** Tentatives de connexion par adresse IP et par quart d'heure. */
   LIMITE_CONNEXIONS: z.coerce.number().int().min(1).default(10),
+  /** Inscriptions en ligne par adresse IP et par heure. */
+  LIMITE_INSCRIPTIONS: z.coerce.number().int().min(1).default(5),
   NIVEAU_LOG: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

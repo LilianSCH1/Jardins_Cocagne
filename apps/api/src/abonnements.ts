@@ -7,6 +7,7 @@ import { exigerRole } from './auth.js';
 import { dansJardin, jardinDe } from './contexte.js';
 import { ErreurApi, valider } from './erreurs.js';
 import { dateSeule, isoDate } from './outils/dates.js';
+import { reserverPlace } from './places.js';
 
 const schemaStatut = z.object({ statut: z.enum(STATUTS_ABONNEMENT) });
 
@@ -97,24 +98,7 @@ export function routesAbonnements(prisma: PrismaClient): Router {
     const { id: jardinId } = jardinDe(req);
     const abonnement = await dansJardin(prisma, jardinId, async (tx) => {
       // Verrou de ligne : deux créations simultanées ne peuvent pas dépasser la capacité.
-      const [depot] = await tx.$queryRaw<{ id: string; capacite: number | null }[]>`
-        SELECT id, capacite FROM depots
-        WHERE jardin_id = ${jardinId}::uuid AND id = ${donnees.depotId}::uuid AND actif = true
-        FOR UPDATE`;
-      if (!depot) throw ErreurApi.introuvable("Ce dépôt n'existe pas ou n'est plus actif.");
-      if (depot.capacite !== null) {
-        const occupation = await tx.abonnement.count({
-          where: {
-            jardinId,
-            depotId: donnees.depotId,
-            saisonId: donnees.saisonId,
-            statut: 'actif',
-          },
-        });
-        if (occupation >= depot.capacite) {
-          throw new ErreurApi(409, 'depot_complet', 'Ce dépôt est complet.');
-        }
-      }
+      await reserverPlace(tx, jardinId, donnees.depotId, donnees.saisonId);
       const arret = await tx.arretTournee.findUnique({
         where: { tourneeId_depotId: { tourneeId: donnees.tourneeId, depotId: donnees.depotId } },
       });

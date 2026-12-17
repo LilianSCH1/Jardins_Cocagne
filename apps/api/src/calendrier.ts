@@ -6,7 +6,11 @@ import { z } from 'zod';
 import { exigerRole } from './auth.js';
 import { dansJardin, jardinDe, type Transaction } from './contexte.js';
 import { ErreurApi, valider } from './erreurs.js';
-import { placerLivraisons, type ResultatCalendrier } from './moteur-calendrier.js';
+import {
+  placerLivraisons,
+  type RegleCalendrier,
+  type ResultatCalendrier,
+} from './moteur-calendrier.js';
 import { dateSeule, isoDate, joursFeries } from './outils/dates.js';
 
 const schemaGeneration = z.object({ remplacer: z.boolean().optional() });
@@ -192,7 +196,13 @@ export function routesCalendrier(prisma: PrismaClient): Router {
       });
       if (!tournee) throw ErreurApi.introuvable("Cette tournée n'existe pas.");
       const livraisons = await tx.livraison.findMany({
-        where: { jardinId, date: dateSeule(date), abonnement: { tourneeId } },
+        // Un adhérent qui a annoncé son absence n'a pas de panier à déposer.
+        where: {
+          jardinId,
+          date: dateSeule(date),
+          statut: { not: 'absence_signalee' },
+          abonnement: { tourneeId },
+        },
         include: { abonnement: { include: { adherent: true, produit: true } } },
       });
       const parDepot = new Map<string, typeof livraisons>();
@@ -263,18 +273,29 @@ async function calculer(
   const fin = new Date(
     Math.min((abonnement.fin ?? abonnement.saison.fin).getTime(), abonnement.saison.fin.getTime()),
   );
-  const fermetures = await tx.fermeture.findMany({
-    where: { jardinId, date: { gte: debut, lte: fin } },
-    select: { date: true },
-  });
-  const annees = [debut.getUTCFullYear(), fin.getUTCFullYear()];
-  return placerLivraisons({
+  return calculerDates(tx, jardinId, {
     debut: isoDate(debut),
     fin: isoDate(fin),
     jourLivraison: abonnement.tournee!.jourSemaine,
     frequence: abonnement.frequence,
     parite: abonnement.parite,
     nombreLivraisons: abonnement.nombreLivraisons,
+  });
+}
+
+/** Place des livraisons en tenant compte des fermetures du jardin et des jours fériés. */
+export async function calculerDates(
+  tx: Transaction,
+  jardinId: string,
+  regle: Omit<RegleCalendrier, 'fermetures' | 'feries'>,
+): Promise<ResultatCalendrier> {
+  const fermetures = await tx.fermeture.findMany({
+    where: { jardinId, date: { gte: dateSeule(regle.debut), lte: dateSeule(regle.fin) } },
+    select: { date: true },
+  });
+  const annees = [Number(regle.debut.slice(0, 4)), Number(regle.fin.slice(0, 4))];
+  return placerLivraisons({
+    ...regle,
     fermetures: fermetures.map((f) => isoDate(f.date)),
     feries: joursFeries(annees).map((f) => f.date),
   });

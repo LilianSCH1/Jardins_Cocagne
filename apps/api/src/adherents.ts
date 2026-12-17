@@ -306,7 +306,7 @@ export function routesAdhesions(prisma: PrismaClient): Router {
  * Tarif plein du type, ou tarif trimestriel après la date charnière du jardin.
  * La date charnière est stockée en MM-JJ : la comparaison ignore l'année.
  */
-async function calculerMontant(
+export async function calculerMontant(
   tx: Transaction,
   jardinId: string,
   typeAdhesionId: string,

@@ -16,7 +16,10 @@ import { routesDepots, routesTournees } from './depots.js';
 import { authentifier, routesAuth } from './auth.js';
 import { resoudreJardin } from './contexte.js';
 import { verifierCsrf } from './csrf.js';
+import { routesEspaceAdherent } from './espace-adherent.js';
 import { gererErreurs, routeInconnue } from './erreurs.js';
+import { routesIcal } from './ical.js';
+import { routesInscription } from './inscription.js';
 import { routesJardins } from './jardins.js';
 import { routesReglages } from './reglages.js';
 
@@ -27,6 +30,10 @@ export interface Dependances {
   readonly jardinParDefaut?: string;
   readonly cookieSecurise?: boolean;
   readonly limiteConnexions?: number;
+  /** Inscriptions en ligne permises par adresse IP et par heure. */
+  readonly limiteInscriptions?: number;
+  /** Horloge, fixée par les tests. */
+  readonly maintenant?: () => Date;
 }
 
 export const VERSION_API = '0.2.0';
@@ -41,6 +48,8 @@ export function creerApp({
   jardinParDefaut,
   cookieSecurise = false,
   limiteConnexions = 10,
+  limiteInscriptions = 5,
+  maintenant = () => new Date(),
 }: Dependances): Express {
   const app = express();
 
@@ -67,6 +76,8 @@ export function creerApp({
   const parJardin = Router();
   parJardin.use(resoudreJardin(prisma, jardinParDefaut), authentifier(prisma));
   parJardin.use('/auth', routesAuth(prisma, { cookieSecurise, limiteConnexions }));
+  // Lien iCal lu par les agendas : lecture seule, protégée par son jeton secret.
+  parJardin.use('/ical', routesIcal(prisma));
   // Toutes les écritures suivantes exigent le jeton CSRF de la session same-origin.
   parJardin.use(verifierCsrf);
   parJardin.use('/reglages', routesReglages(prisma));
@@ -79,6 +90,12 @@ export function creerApp({
   parJardin.use('/produits', routesProduits(prisma));
   parJardin.use('/abonnements', routesAbonnements(prisma));
   parJardin.use(routesCalendrier(prisma));
+  // Phase 3 : inscription ouverte aux visiteurs et espace de l'adhérent connecté.
+  parJardin.use(
+    '/inscription',
+    routesInscription(prisma, { maintenant, limite: limiteInscriptions }),
+  );
+  parJardin.use('/moi', routesEspaceAdherent(prisma, { maintenant }));
   app.use('/api/v1', parJardin);
 
   app.use(routeInconnue);

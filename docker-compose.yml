@@ -66,9 +66,13 @@ services:
       DATABASE_URL: postgresql://cocagne_api:${APP_DB_PASSWORD}@base:5432/${POSTGRES_DB:-cocagne}
       # Sans sous-domaine en local, toutes les requêtes visent Thaon.
       JARDIN_PAR_DEFAUT: ${JARDIN_PAR_DEFAUT:-thaon}
+      # File des e-mails : l'API y dépose, le travailleur envoie.
+      REDIS_URL: redis://cache:6379
     depends_on:
       migrations:
         condition: service_completed_successfully
+      cache:
+        condition: service_healthy
     read_only: true
     tmpfs:
       - /tmp:mode=1777,size=64m
@@ -76,6 +80,15 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+  # Boîte de réception de développement : aucun e-mail ne part réellement.
+  # Interface : http://localhost:8025
+  courrier:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8025:8025'
+      - '127.0.0.1:1025:1025'
 
   web:
     build:
