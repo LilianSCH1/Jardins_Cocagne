@@ -4,7 +4,7 @@ Plateforme de gestion des Jardins de Cocagne
 Lilian Schmitt & Axel Lalaut. BUT3 Informatique, SAÉ 5. Année universitaire 2026–2027  
 26 novembre 2026
 
-***
+---
 
 ## 1. Objet et méthode
 
@@ -18,7 +18,7 @@ La méthode est l'analyse grammaticale : les noms deviennent des entités ou des
 
 Notation. `(0,1)` = zéro ou un. `(1,1)` = exactement un. `(0,n)` = zéro ou plusieurs. `(1,n)` = un ou plusieurs. La cardinalité à côté d'une entité indique le nombre d'occurrences de l'association pour une occurrence de cette entité.
 
-***
+---
 
 ## 2. Texte de modélisation
 
@@ -44,61 +44,61 @@ B10. Les utilisateurs et les rôles. Un utilisateur est un compte de connexion. 
 
 B11. Les modules optionnels. Le socle peut être complété par des modules optionnels : factures et règlements, mandat SEPA et prélèvement, tarifs par catégorie, composition des paniers. Ces modules ajoutent des entités reliées au client, à l'abonnement et au produit. Les modules carte, itinéraire, application livreur, API REST, SMS et météo n'ajoutent pas d'entité : ils utilisent les dépôts, les tournées et les livraisons existants.
 
-***
+---
 
 ## 3. Analyse grammaticale
 
 ### 3.1 Tableau d'analyse
 
-| N° | Analyse (paragraphe, sujet → verbe → complément) | Entité / association | Cardinalités | Décision |
-| :-- | :---- | :---- | :---- | :---- |
-| 1 | B1 : Donnée → appartient à → Jardin | Cadre JARDIN | JARDIN (1,1) / (0,n) chaque entité | `jardin_id` sur toutes les entités. |
-| 2 | B2 : Jardin → possède → Saison | POSSÉDER | JARDIN (1,1) / (0,n) SAISON | Une saison appartient à un jardin. |
-| 3 | B2 : Jardin → définit → Fermeture | DÉFINIR | JARDIN (1,1) / (0,n) FERMETURE | Fermeture au niveau du jardin. |
-| 4 | B3 : Client → est → type | Attribut `type` | Aucune | Physique/morale = attribut, pas d'héritage. |
-| 5 | B3 : Client → possède → Catégorie | CLASSER | CATEGORIE_CLIENT (0,n) / (0,1) CLIENT | Un client a au plus une catégorie. |
-| 6 | B3 : Client → avoir → Utilisateur | RATTACHER | UTILISATEUR (0,1) / (0,1) CLIENT | Compte facultatif. |
-| 7 | B3 : Client → adhère → Adhésion | SOUSCRIRE | CLIENT (0,n) / (1,1) ADHESION | Plusieurs adhésions dans le temps. |
-| 8 | B4 : Adhésion → valide → Saison | VALIDER | SAISON (0,n) / (1,1) ADHESION | Une adhésion par saison. |
-| 9 | B4 : Adhésion → choisit → Type | CHOISIR | TYPE_ADHESION (0,n) / (1,1) ADHESION | Un type par adhésion. |
-| 10 | B4 : Client → possède → Adhésion | Unicité | Aucune | `UNIQUE (client, saison)`. |
-| 11 | B2 : Jardin → propose → Type | PROPOSER | JARDIN (1,1) / (0,n) TYPE_ADHESION | Un type appartient à un jardin. |
-| 12 | B2 : Jardin → définit → Catégorie | PARAMÉTRER | JARDIN (1,1) / (0,n) CATEGORIE_CLIENT | Une catégorie appartient à un jardin. |
-| 13 | B5 : Jardin → vend → Produit | VENDRE | JARDIN (1,1) / (0,n) PRODUIT | Un produit appartient à un jardin. |
-| 14 | B5 : Produit → compose → Produit | COMPOSER | PRODUIT (0,n) / (0,n) PRODUIT | Extension : `quantite`. |
-| 15 | B6 : Jardin → accueille → Dépôt | ACCUEILLIR | JARDIN (1,1) / (0,n) DEPOT | Un dépôt appartient à un jardin. |
-| 16 | B6 : Dépôt → est lié à → Catégorie | RATTACHER | CATEGORIE_CLIENT (0,n) / (0,1) DEPOT | Dépôt professionnel uniquement. |
-| 17 | B6 : Dépôt → est complet → Abonnements | Calculé | Aucune | `complet` est dérivé, pas stocké. |
-| 18 | B7 : Jardin → organise → Tournée | ORGANISER | JARDIN (1,1) / (0,n) TOURNEE | Une tournée appartient à un jardin. |
-| 19 | B7 : Tournée → dessert → Dépôt | DESSERVIR | TOURNEE (1,n) / (0,n) DEPOT | `ordre` sur l'association. |
-| 20 | B8 : Client → souscrit → Abonnement | SOUSCRIRE | CLIENT (0,n) / (1,1) ABONNEMENT | Plusieurs abonnements possibles. |
-| 21 | B8 : Abonnement → porte sur → Produit | PORTER_SUR | PRODUIT (0,n) / (1,1) ABONNEMENT | Un abonnement = un produit. |
-| 22 | B8 : Abonnement → couvre → Saison | COUVRIR | SAISON (0,n) / (1,1) ABONNEMENT | Un abonnement = une saison. |
-| 23 | B8 : Abonnement → a → Dépôt, Tournée | DÉFAUT | DEPOT (0,n) / (1,1) ABONNEMENT. TOURNEE (0,n) / (1,1) ABONNEMENT | Valeurs par défaut. |
-| 24 | B9 : Abonnement → génère → Livraison | GÉNÉRER | ABONNEMENT (1,n) / (1,1) LIVRAISON | Une livraison = un abonnement. |
-| 25 | B9 : Livraison → garde → Dépôt, Tournée | SNAPSHOT | DEPOT (0,n) / (1,1) LIVRAISON. TOURNEE (0,n) / (1,1) LIVRAISON | Copie sur la livraison. |
-| 26 | B9 : Calendrier → est → Livraisons | Vue | Aucune | Pas d'entité CALENDRIER. |
-| 27 | B9 : Absence → est → statut | Attribut | Aucune | `statut = absence`. |
-| 28 | B10 : Jardin → emploie → Utilisateur | EMPLOYER | JARDIN (1,1) / (0,n) UTILISATEUR | Un utilisateur = un jardin. |
-| 29 | B10 : Utilisateur → possède → Rôle | ATTRIBUER | ROLE (0,n) / (1,1) UTILISATEUR | Un rôle par utilisateur. |
-| 30 | B11 : Facture → concerne → Client | RECEVOIR | CLIENT (0,n) / (1,1) FACTURE | Module optionnel. |
+| N°  | Analyse (paragraphe, sujet → verbe → complément) | Entité / association | Cardinalités                                                     | Décision                                    |
+| :-- | :----------------------------------------------- | :------------------- | :--------------------------------------------------------------- | :------------------------------------------ |
+| 1   | B1 : Donnée → appartient à → Jardin              | Cadre JARDIN         | JARDIN (1,1) / (0,n) chaque entité                               | `jardin_id` sur toutes les entités.         |
+| 2   | B2 : Jardin → possède → Saison                   | POSSÉDER             | JARDIN (1,1) / (0,n) SAISON                                      | Une saison appartient à un jardin.          |
+| 3   | B2 : Jardin → définit → Fermeture                | DÉFINIR              | JARDIN (1,1) / (0,n) FERMETURE                                   | Fermeture au niveau du jardin.              |
+| 4   | B3 : Client → est → type                         | Attribut `type`      | Aucune                                                           | Physique/morale = attribut, pas d'héritage. |
+| 5   | B3 : Client → possède → Catégorie                | CLASSER              | CATEGORIE_CLIENT (0,n) / (0,1) CLIENT                            | Un client a au plus une catégorie.          |
+| 6   | B3 : Client → avoir → Utilisateur                | RATTACHER            | UTILISATEUR (0,1) / (0,1) CLIENT                                 | Compte facultatif.                          |
+| 7   | B3 : Client → adhère → Adhésion                  | SOUSCRIRE            | CLIENT (0,n) / (1,1) ADHESION                                    | Plusieurs adhésions dans le temps.          |
+| 8   | B4 : Adhésion → valide → Saison                  | VALIDER              | SAISON (0,n) / (1,1) ADHESION                                    | Une adhésion par saison.                    |
+| 9   | B4 : Adhésion → choisit → Type                   | CHOISIR              | TYPE_ADHESION (0,n) / (1,1) ADHESION                             | Un type par adhésion.                       |
+| 10  | B4 : Client → possède → Adhésion                 | Unicité              | Aucune                                                           | `UNIQUE (client, saison)`.                  |
+| 11  | B2 : Jardin → propose → Type                     | PROPOSER             | JARDIN (1,1) / (0,n) TYPE_ADHESION                               | Un type appartient à un jardin.             |
+| 12  | B2 : Jardin → définit → Catégorie                | PARAMÉTRER           | JARDIN (1,1) / (0,n) CATEGORIE_CLIENT                            | Une catégorie appartient à un jardin.       |
+| 13  | B5 : Jardin → vend → Produit                     | VENDRE               | JARDIN (1,1) / (0,n) PRODUIT                                     | Un produit appartient à un jardin.          |
+| 14  | B5 : Produit → compose → Produit                 | COMPOSER             | PRODUIT (0,n) / (0,n) PRODUIT                                    | Extension : `quantite`.                     |
+| 15  | B6 : Jardin → accueille → Dépôt                  | ACCUEILLIR           | JARDIN (1,1) / (0,n) DEPOT                                       | Un dépôt appartient à un jardin.            |
+| 16  | B6 : Dépôt → est lié à → Catégorie               | RATTACHER            | CATEGORIE_CLIENT (0,n) / (0,1) DEPOT                             | Dépôt professionnel uniquement.             |
+| 17  | B6 : Dépôt → est complet → Abonnements           | Calculé              | Aucune                                                           | `complet` est dérivé, pas stocké.           |
+| 18  | B7 : Jardin → organise → Tournée                 | ORGANISER            | JARDIN (1,1) / (0,n) TOURNEE                                     | Une tournée appartient à un jardin.         |
+| 19  | B7 : Tournée → dessert → Dépôt                   | DESSERVIR            | TOURNEE (1,n) / (0,n) DEPOT                                      | `ordre` sur l'association.                  |
+| 20  | B8 : Client → souscrit → Abonnement              | SOUSCRIRE            | CLIENT (0,n) / (1,1) ABONNEMENT                                  | Plusieurs abonnements possibles.            |
+| 21  | B8 : Abonnement → porte sur → Produit            | PORTER_SUR           | PRODUIT (0,n) / (1,1) ABONNEMENT                                 | Un abonnement = un produit.                 |
+| 22  | B8 : Abonnement → couvre → Saison                | COUVRIR              | SAISON (0,n) / (1,1) ABONNEMENT                                  | Un abonnement = une saison.                 |
+| 23  | B8 : Abonnement → a → Dépôt, Tournée             | DÉFAUT               | DEPOT (0,n) / (1,1) ABONNEMENT. TOURNEE (0,n) / (1,1) ABONNEMENT | Valeurs par défaut.                         |
+| 24  | B9 : Abonnement → génère → Livraison             | GÉNÉRER              | ABONNEMENT (1,n) / (1,1) LIVRAISON                               | Une livraison = un abonnement.              |
+| 25  | B9 : Livraison → garde → Dépôt, Tournée          | SNAPSHOT             | DEPOT (0,n) / (1,1) LIVRAISON. TOURNEE (0,n) / (1,1) LIVRAISON   | Copie sur la livraison.                     |
+| 26  | B9 : Calendrier → est → Livraisons               | Vue                  | Aucune                                                           | Pas d'entité CALENDRIER.                    |
+| 27  | B9 : Absence → est → statut                      | Attribut             | Aucune                                                           | `statut = absence`.                         |
+| 28  | B10 : Jardin → emploie → Utilisateur             | EMPLOYER             | JARDIN (1,1) / (0,n) UTILISATEUR                                 | Un utilisateur = un jardin.                 |
+| 29  | B10 : Utilisateur → possède → Rôle               | ATTRIBUER            | ROLE (0,n) / (1,1) UTILISATEUR                                   | Un rôle par utilisateur.                    |
+| 30  | B11 : Facture → concerne → Client                | RECEVOIR             | CLIENT (0,n) / (1,1) FACTURE                                     | Module optionnel.                           |
 
 ### 3.2 Amendements du texte
 
-| N° | Ambiguïté | Décision | Justification |
-| :-- | :---- | :---- | :---- |
-| 1 | « Adhérent » désigne tantôt l'acheteur, tantôt le membre de l'association. | CLIENT = acheteur. ADHESION = adhésion. La table physique reste `adherents`. | Le cahier des charges réserve « adhérent » à l'adhésion. |
-| 2 | « Adhésion à l'abonnement » et « adhésion à l'association » sont confondues. | ADHESION et ABONNEMENT sont deux entités. | Deux contrats distincts, avec des durées et des montants différents. |
-| 3 | L'identifiant de tournée et le n° d'ordre figurent sur la fiche du dépôt. | Ils appartiennent à l'association DESSERVIR. | Un dépôt peut être dans deux tournées, avec deux ordres différents. |
-| 4 | Les jours de livraison et le statut « complet » pourraient être des attributs. | Jours dérivés des tournées. `capacite` stockée, `complet` calculé. | Évite les incohérences après un changement d'abonnement. |
-| 5 | L'absence et le report pourraient être des entités. | Statut sur la livraison + `motif` + `dateInitiale`. | Plus simple, suffisant, déjà utilisé par le code. |
-| 6 | Le calendrier est présenté comme un objet. | Vue calculée sur les livraisons. | Le calendrier n'a pas d'identifiant propre. |
-| 7 | Un client peut avoir plusieurs abonnements, sans limite. | Pas d'unicité (client, saison, produit). | Le schéma Prisma actuel est trop strict. |
-| 8 | La tournée de l'abonnement est nullable. La livraison lit le dépôt sur l'abonnement. | Tournée obligatoire. `depotId` et `tourneeId` copiés sur la livraison. | Le calendrier a besoin de la tournée. L'historique doit rester exact. |
-| 9 | Le mot de passe est sur le client. Les rôles sont une énumération. | Mot de passe sur UTILISATEUR. Lien client-compte facultatif. Rôle en attribut ou entité. | Un professionnel peut ne pas avoir de compte. Le rôle peut évoluer. |
-| 10 | Les modules optionnels et la vente au détail sont mélangés au socle. | Modules optionnels hors socle. Vente au détail hors périmètre. | Le socle reste simple et les extensions s'ajoutent sans le casser. |
+| N°  | Ambiguïté                                                                            | Décision                                                                                 | Justification                                                         |
+| :-- | :----------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------- | :-------------------------------------------------------------------- |
+| 1   | « Adhérent » désigne tantôt l'acheteur, tantôt le membre de l'association.           | CLIENT = acheteur. ADHESION = adhésion. La table physique reste `adherents`.             | Le cahier des charges réserve « adhérent » à l'adhésion.              |
+| 2   | « Adhésion à l'abonnement » et « adhésion à l'association » sont confondues.         | ADHESION et ABONNEMENT sont deux entités.                                                | Deux contrats distincts, avec des durées et des montants différents.  |
+| 3   | L'identifiant de tournée et le n° d'ordre figurent sur la fiche du dépôt.            | Ils appartiennent à l'association DESSERVIR.                                             | Un dépôt peut être dans deux tournées, avec deux ordres différents.   |
+| 4   | Les jours de livraison et le statut « complet » pourraient être des attributs.       | Jours dérivés des tournées. `capacite` stockée, `complet` calculé.                       | Évite les incohérences après un changement d'abonnement.              |
+| 5   | L'absence et le report pourraient être des entités.                                  | Statut sur la livraison + `motif` + `dateInitiale`.                                      | Plus simple, suffisant, déjà utilisé par le code.                     |
+| 6   | Le calendrier est présenté comme un objet.                                           | Vue calculée sur les livraisons.                                                         | Le calendrier n'a pas d'identifiant propre.                           |
+| 7   | Un client peut avoir plusieurs abonnements, sans limite.                             | Pas d'unicité (client, saison, produit).                                                 | Le schéma Prisma actuel est trop strict.                              |
+| 8   | La tournée de l'abonnement est nullable. La livraison lit le dépôt sur l'abonnement. | Tournée obligatoire. `depotId` et `tourneeId` copiés sur la livraison.                   | Le calendrier a besoin de la tournée. L'historique doit rester exact. |
+| 9   | Le mot de passe est sur le client. Les rôles sont une énumération.                   | Mot de passe sur UTILISATEUR. Lien client-compte facultatif. Rôle en attribut ou entité. | Un professionnel peut ne pas avoir de compte. Le rôle peut évoluer.   |
+| 10  | Les modules optionnels et la vente au détail sont mélangés au socle.                 | Modules optionnels hors socle. Vente au détail hors périmètre.                           | Le socle reste simple et les extensions s'ajoutent sans le casser.    |
 
-***
+---
 
 ## 4. Modèle E/A
 
@@ -126,39 +126,39 @@ Les deux figures ci-dessous couvrent le socle. Les modules optionnels sont décr
 - Une livraison a lieu dans un seul dépôt et sur une seule tournée. Ces valeurs sont copiées pour l'historique.
 - Une tournée dessert un ou plusieurs dépôts. Un dépôt peut être desservi par plusieurs tournées. L'ordre de passage est porté par DESSERVIR.
 
-***
+---
 
 ## 5. Relations et cardinalités
 
 ### 5.1 Relations du socle
 
-| Code | Association | Entité 1 | Entité 2 | Règle |
-| :-- | :---- | :---- | :---- | :---- |
-| R01 | EMPLOYER | JARDIN (1,1) | UTILISATEUR (0,n) | Un utilisateur appartient à un seul jardin. |
-| R02 | ATTRIBUER | ROLE (0,n) | UTILISATEUR (1,1) | Un utilisateur a un seul rôle. |
-| R03 | RATTACHER | UTILISATEUR (0,1) | CLIENT (0,1) | Compte facultatif. Un client a au plus un compte. |
-| R04 | ENREGISTRER | JARDIN (1,1) | CLIENT (0,n) | Un client appartient à un seul jardin. |
-| R05 | CLASSER | CATEGORIE_CLIENT (0,n) | CLIENT (0,1) | Un client a au plus une catégorie. |
-| R06 | PARAMÉTRER | JARDIN (1,1) | CATEGORIE_CLIENT (0,n) | Une catégorie appartient à un jardin. |
-| R07 | POSSÉDER | JARDIN (1,1) | SAISON (0,n) | Une saison appartient à un jardin. |
-| R08 | DÉFINIR | JARDIN (1,1) | FERMETURE (0,n) | Une fermeture appartient à un jardin. |
-| R09 | PROPOSER | JARDIN (1,1) | TYPE_ADHESION (0,n) | Un type appartient à un jardin. |
-| R10 | SOUSCRIRE | CLIENT (0,n) | ADHESION (1,1) | Une adhésion appartient à un client. |
-| R11 | VALIDER | SAISON (0,n) | ADHESION (1,1) | Une adhésion est liée à une saison. |
-| R12 | CHOISIR | TYPE_ADHESION (0,n) | ADHESION (1,1) | Une adhésion a un type. |
-| R13 | VENDRE | JARDIN (1,1) | PRODUIT (0,n) | Un produit appartient à un jardin. |
-| R14 | SOUSCRIRE | CLIENT (0,n) | ABONNEMENT (1,1) | Un abonnement appartient à un client. |
-| R15 | PORTER_SUR | PRODUIT (0,n) | ABONNEMENT (1,1) | Un abonnement concerne un produit. |
-| R16 | COUVRIR | SAISON (0,n) | ABONNEMENT (1,1) | Un abonnement est lié à une saison. |
-| R17 | DEPOT_DEFAUT | DEPOT (0,n) | ABONNEMENT (1,1) | Dépôt par défaut. |
-| R18 | TOURNEE_DEFAUT | TOURNEE (0,n) | ABONNEMENT (1,1) | Tournée par défaut, requise pour le calendrier. |
-| R19 | ACCUEILLIR | JARDIN (1,1) | DEPOT (0,n) | Un dépôt appartient à un jardin. |
-| R20 | RATTACHER | CATEGORIE_CLIENT (0,n) | DEPOT (0,1) | Dépôt professionnel lié à une catégorie. |
-| R21 | ORGANISER | JARDIN (1,1) | TOURNEE (0,n) | Une tournée appartient à un jardin. |
-| R22 | DESSERVIR | TOURNEE (1,n) | DEPOT (0,n) | Ordre de passage, unique par tournée. |
-| R23 | GÉNÉRER | ABONNEMENT (1,n) | LIVRAISON (1,1) | Une livraison appartient à un abonnement. |
-| R24 | ETRE_LIVRE_DANS | DEPOT (0,n) | LIVRAISON (1,1) | Dépôt réel de la livraison. |
-| R25 | ETRE_LIVRE_PAR | TOURNEE (0,n) | LIVRAISON (1,1) | Tournée réelle de la livraison. |
+| Code | Association     | Entité 1               | Entité 2               | Règle                                             |
+| :--- | :-------------- | :--------------------- | :--------------------- | :------------------------------------------------ |
+| R01  | EMPLOYER        | JARDIN (1,1)           | UTILISATEUR (0,n)      | Un utilisateur appartient à un seul jardin.       |
+| R02  | ATTRIBUER       | ROLE (0,n)             | UTILISATEUR (1,1)      | Un utilisateur a un seul rôle.                    |
+| R03  | RATTACHER       | UTILISATEUR (0,1)      | CLIENT (0,1)           | Compte facultatif. Un client a au plus un compte. |
+| R04  | ENREGISTRER     | JARDIN (1,1)           | CLIENT (0,n)           | Un client appartient à un seul jardin.            |
+| R05  | CLASSER         | CATEGORIE_CLIENT (0,n) | CLIENT (0,1)           | Un client a au plus une catégorie.                |
+| R06  | PARAMÉTRER      | JARDIN (1,1)           | CATEGORIE_CLIENT (0,n) | Une catégorie appartient à un jardin.             |
+| R07  | POSSÉDER        | JARDIN (1,1)           | SAISON (0,n)           | Une saison appartient à un jardin.                |
+| R08  | DÉFINIR         | JARDIN (1,1)           | FERMETURE (0,n)        | Une fermeture appartient à un jardin.             |
+| R09  | PROPOSER        | JARDIN (1,1)           | TYPE_ADHESION (0,n)    | Un type appartient à un jardin.                   |
+| R10  | SOUSCRIRE       | CLIENT (0,n)           | ADHESION (1,1)         | Une adhésion appartient à un client.              |
+| R11  | VALIDER         | SAISON (0,n)           | ADHESION (1,1)         | Une adhésion est liée à une saison.               |
+| R12  | CHOISIR         | TYPE_ADHESION (0,n)    | ADHESION (1,1)         | Une adhésion a un type.                           |
+| R13  | VENDRE          | JARDIN (1,1)           | PRODUIT (0,n)          | Un produit appartient à un jardin.                |
+| R14  | SOUSCRIRE       | CLIENT (0,n)           | ABONNEMENT (1,1)       | Un abonnement appartient à un client.             |
+| R15  | PORTER_SUR      | PRODUIT (0,n)          | ABONNEMENT (1,1)       | Un abonnement concerne un produit.                |
+| R16  | COUVRIR         | SAISON (0,n)           | ABONNEMENT (1,1)       | Un abonnement est lié à une saison.               |
+| R17  | DEPOT_DEFAUT    | DEPOT (0,n)            | ABONNEMENT (1,1)       | Dépôt par défaut.                                 |
+| R18  | TOURNEE_DEFAUT  | TOURNEE (0,n)          | ABONNEMENT (1,1)       | Tournée par défaut, requise pour le calendrier.   |
+| R19  | ACCUEILLIR      | JARDIN (1,1)           | DEPOT (0,n)            | Un dépôt appartient à un jardin.                  |
+| R20  | RATTACHER       | CATEGORIE_CLIENT (0,n) | DEPOT (0,1)            | Dépôt professionnel lié à une catégorie.          |
+| R21  | ORGANISER       | JARDIN (1,1)           | TOURNEE (0,n)          | Une tournée appartient à un jardin.               |
+| R22  | DESSERVIR       | TOURNEE (1,n)          | DEPOT (0,n)            | Ordre de passage, unique par tournée.             |
+| R23  | GÉNÉRER         | ABONNEMENT (1,n)       | LIVRAISON (1,1)        | Une livraison appartient à un abonnement.         |
+| R24  | ETRE_LIVRE_DANS | DEPOT (0,n)            | LIVRAISON (1,1)        | Dépôt réel de la livraison.                       |
+| R25  | ETRE_LIVRE_PAR  | TOURNEE (0,n)          | LIVRAISON (1,1)        | Tournée réelle de la livraison.                   |
 
 ### 5.2 Contraintes principales
 
@@ -173,36 +173,36 @@ Les deux figures ci-dessous couvrent le socle. Les modules optionnels sont décr
 
 ### 5.3 Modules optionnels
 
-| Module | Entités ou associations ajoutées | Reliées à |
-| :---- | :---- | :---- |
-| Règlements et factures | FACTURE, REGLEMENT | CLIENT, ABONNEMENT |
-| Prélèvement SEPA | MANDAT_SEPA, PRELEVEMENT | CLIENT, FACTURE |
-| Tarifs par catégorie | TARIF (association) | PRODUIT, CATEGORIE_CLIENT |
-| Composition des paniers | COMPOSER (association) | PRODUIT |
-| Carte, itinéraire, app livreur, API, SMS, météo | Aucune entité | DEPOT, TOURNEE, LIVRAISON |
+| Module                                          | Entités ou associations ajoutées | Reliées à                 |
+| :---------------------------------------------- | :------------------------------- | :------------------------ |
+| Règlements et factures                          | FACTURE, REGLEMENT               | CLIENT, ABONNEMENT        |
+| Prélèvement SEPA                                | MANDAT_SEPA, PRELEVEMENT         | CLIENT, FACTURE           |
+| Tarifs par catégorie                            | TARIF (association)              | PRODUIT, CATEGORIE_CLIENT |
+| Composition des paniers                         | COMPOSER (association)           | PRODUIT                   |
+| Carte, itinéraire, app livreur, API, SMS, météo | Aucune entité                    | DEPOT, TOURNEE, LIVRAISON |
 
-***
+---
 
 ## 6. Dictionnaire minimal
 
-| Entité | Identifiant | Attributs principaux | Relations principales |
-| :---- | :---- | :---- | :---- |
-| JARDIN | `id` | nom, adresse, SIRET, IBAN/BIC/ICS, TVA, période d'adhésion | 0..n utilisateurs, clients, saisons, produits, dépôts, tournées |
-| ROLE | `id` | nom | 0..n utilisateurs |
-| UTILISATEUR | `id` | mail, nom, prénom, mot de passe, rôle | 1 jardin, 0..1 client |
-| CLIENT | `id` | type, nom, prénom, adresse, téléphone, mail, catégorie, dispense, consentements | 1 jardin, 0..1 catégorie, 0..1 compte, 0..n adhésions, 0..n abonnements |
-| CATEGORIE_CLIENT | `id` | nom | 1 jardin, 0..n clients, 0..n dépôts professionnels |
-| SAISON | `id` | nom, début, fin | 1 jardin, 0..n adhésions, 0..n abonnements |
-| FERMETURE | `id` | dateDébut, dateFin, type, motif | 1 jardin |
-| TYPE_ADHESION | `id` | nom, montant | 1 jardin, 0..n adhésions |
-| ADHESION | `id` | dates, montant, paiement, statut | 1 client, 1 saison, 1 type |
-| PRODUIT | `id` | nom, unité, prix, marge, type | 1 jardin, 0..n abonnements, 0..n compositions |
-| ABONNEMENT | `id` | fréquence, dates, nombre de livraisons, statut | 1 client, 1 produit, 1 saison, 1 dépôt, 1 tournée, 1..n livraisons |
-| DEPOT | `id` | nom, adresse, téléphone, capacité, catégorie, mot de passe | 1 jardin, 0..n tournées, 0..n abonnements, 0..n livraisons |
-| TOURNEE | `id` | nom, jour de préparation, jour de livraison, couleur | 1 jardin, 1..n dépôts, 0..n abonnements, 0..n livraisons |
-| LIVRAISON | `id` | date, statut, motif, dateInitiale | 1 abonnement, 1 dépôt, 1 tournée |
+| Entité           | Identifiant | Attributs principaux                                                            | Relations principales                                                   |
+| :--------------- | :---------- | :------------------------------------------------------------------------------ | :---------------------------------------------------------------------- |
+| JARDIN           | `id`        | nom, adresse, SIRET, IBAN/BIC/ICS, TVA, période d'adhésion                      | 0..n utilisateurs, clients, saisons, produits, dépôts, tournées         |
+| ROLE             | `id`        | nom                                                                             | 0..n utilisateurs                                                       |
+| UTILISATEUR      | `id`        | mail, nom, prénom, mot de passe, rôle                                           | 1 jardin, 0..1 client                                                   |
+| CLIENT           | `id`        | type, nom, prénom, adresse, téléphone, mail, catégorie, dispense, consentements | 1 jardin, 0..1 catégorie, 0..1 compte, 0..n adhésions, 0..n abonnements |
+| CATEGORIE_CLIENT | `id`        | nom                                                                             | 1 jardin, 0..n clients, 0..n dépôts professionnels                      |
+| SAISON           | `id`        | nom, début, fin                                                                 | 1 jardin, 0..n adhésions, 0..n abonnements                              |
+| FERMETURE        | `id`        | dateDébut, dateFin, type, motif                                                 | 1 jardin                                                                |
+| TYPE_ADHESION    | `id`        | nom, montant                                                                    | 1 jardin, 0..n adhésions                                                |
+| ADHESION         | `id`        | dates, montant, paiement, statut                                                | 1 client, 1 saison, 1 type                                              |
+| PRODUIT          | `id`        | nom, unité, prix, marge, type                                                   | 1 jardin, 0..n abonnements, 0..n compositions                           |
+| ABONNEMENT       | `id`        | fréquence, dates, nombre de livraisons, statut                                  | 1 client, 1 produit, 1 saison, 1 dépôt, 1 tournée, 1..n livraisons      |
+| DEPOT            | `id`        | nom, adresse, téléphone, capacité, catégorie, mot de passe                      | 1 jardin, 0..n tournées, 0..n abonnements, 0..n livraisons              |
+| TOURNEE          | `id`        | nom, jour de préparation, jour de livraison, couleur                            | 1 jardin, 1..n dépôts, 0..n abonnements, 0..n livraisons                |
+| LIVRAISON        | `id`        | date, statut, motif, dateInitiale                                               | 1 abonnement, 1 dépôt, 1 tournée                                        |
 
-***
+---
 
 ## 7. Ce qu'il faut retenir
 
@@ -216,7 +216,7 @@ Les deux figures ci-dessous couvrent le socle. Les modules optionnels sont décr
 8. Un dépôt peut être dans plusieurs tournées : l'ordre de passage appartient à DESSERVIR.
 9. Les modules optionnels (factures, SEPA, tarifs, composition) s'ajoutent sans casser le socle.
 
-***
+---
 
 ## Sources
 
