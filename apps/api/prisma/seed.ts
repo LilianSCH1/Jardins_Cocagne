@@ -1,7 +1,9 @@
 import { PrismaClient, type Role } from '@prisma/client';
 
 import { hacherMotDePasse } from '../src/auth.js';
+import { calculerDates } from '../src/calendrier.js';
 import { dansJardin, type Transaction } from '../src/contexte.js';
+import { dateSeule, isoDate } from '../src/outils/dates.js';
 
 /**
  * Données de développement : le jardin pilote de Thaon et un second jardin, Angers,
@@ -78,6 +80,7 @@ const jardins: Description[] = [
 // un deleteMany sans filtre viderait alors les autres jardins.
 async function vider(tx: Transaction, jardinId: string): Promise<void> {
   const ici = { where: { jardinId } };
+  await tx.notification.deleteMany(ici);
   await tx.livraison.deleteMany(ici);
   await tx.abonnement.deleteMany(ici);
   await tx.arretTournee.deleteMany(ici);
@@ -185,13 +188,17 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
           codePostal: fiche.codePostal,
           ville: fiche.ville,
           categorieId: categorie.id,
+          // Le premier adhérent est relié au compte adherent@<jardin>.test (espace adhérent).
           utilisateurId: i === 0 ? compteAdherent?.id : undefined,
+          email: i === 0 ? compteAdherent?.email : undefined,
+          accepteMails: i === 0,
+          consentementLe: i === 0 ? new Date() : undefined,
         },
       });
       await tx.adhesion.create({
         data: { jardinId, adherentId: adherent.id, typeAdhesionId: type.id, saisonId: saison.id },
       });
-      await tx.abonnement.create({
+      const abonnement = await tx.abonnement.create({
         data: {
           jardinId,
           adherentId: adherent.id,
@@ -204,6 +211,20 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
           fin: saison.fin,
           nombreLivraisons: 25,
         },
+      });
+      const { dates } = await calculerDates(tx, jardinId, {
+        debut: isoDate(saison.debut),
+        fin: isoDate(saison.fin),
+        jourLivraison: tournee.jourSemaine,
+        frequence: 'hebdomadaire',
+        nombreLivraisons: 25,
+      });
+      await tx.livraison.createMany({
+        data: dates.map((date) => ({
+          jardinId,
+          abonnementId: abonnement.id,
+          date: dateSeule(date),
+        })),
       });
     }
   });

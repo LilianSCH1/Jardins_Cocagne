@@ -14,6 +14,8 @@ const schema = z.object({
   LIMITE_CONNEXIONS: z.coerce.number().int().min(1).default(10),
   /** Inscriptions en ligne par adresse IP et par heure. */
   LIMITE_INSCRIPTIONS: z.coerce.number().int().min(1).default(5),
+  /** File des e-mails (BullMQ). Absente : les e-mails attendent en base. */
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
   NIVEAU_LOG: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

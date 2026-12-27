@@ -9,6 +9,9 @@ import { exigerRole } from './auth.js';
 import { dansJardin, jardinDe, type Transaction } from './contexte.js';
 import { ErreurApi, valider } from './erreurs.js';
 import type { OptionsEspace } from './inscription.js';
+import { confierAuxMails } from './mails/envoi.js';
+import { messageAbsence, messageChangementDepot } from './mails/modeles.js';
+import { preparerMail } from './mails/notifications.js';
 import { aujourdhuiParis, dateSeule, isoDate, premierJourModifiable } from './outils/dates.js';
 import { depotsDisponibles, reserverPlace, verifierAccesDepot } from './places.js';
 
@@ -195,8 +198,8 @@ export function routesEspaceAdherent(prisma: PrismaClient, options: OptionsEspac
 
   routeur.put('/abonnements/:id/depot', limiteurDepot, async (req, res) => {
     const { depotId, motDePasseDepot } = valider(schemaChangementDepot, req.body);
-    const { jardinId, adherent } = await contexte(prisma, req);
-    await dansJardin(prisma, jardinId, async (tx) => {
+    const { jardin, jardinId, adherent } = await contexte(prisma, req);
+    const mail = await dansJardin(prisma, jardinId, async (tx) => {
       const abonnement = await abonnementDe(tx, jardinId, adherent.id, parametre(req.params['id']));
       if (abonnement.statut !== 'actif') {
         throw new ErreurApi(409, 'abonnement_inactif', 'Cet abonnement n’est pas actif.');
@@ -226,7 +229,24 @@ export function routesEspaceAdherent(prisma: PrismaClient, options: OptionsEspac
         where: { jardinId_id: { jardinId, id: abonnement.id } },
         data: { depotId, tourneeId: arret.tourneeId },
       });
+      const nouveau = await tx.depot.findUniqueOrThrow({
+        where: { jardinId_id: { jardinId, id: depotId } },
+        select: { nom: true, adresse: true, ville: true, horaires: true },
+      });
+      return preparerMail(tx, {
+        jardinId,
+        adherentId: adherent.id,
+        destinataire: adherent.email,
+        message: messageChangementDepot({
+          jardin: jardin.nom,
+          prenom: adherent.prenom,
+          depot: nouveau.nom,
+          adresse: `${nouveau.adresse}, ${nouveau.ville}`,
+          horaires: nouveau.horaires,
+        }),
+      });
     });
+    confierAuxMails(options.mails, [mail], req.log);
     res.status(204).end();
   });
 
@@ -362,10 +382,10 @@ async function basculerAbsence(
   options: OptionsEspace,
   absent: boolean,
 ): Promise<void> {
-  const { jardinId, adherent } = await contexte(prisma, req);
+  const { jardin, jardinId, adherent } = await contexte(prisma, req);
   const id = parametre(req.params['id']);
   const maintenant = options.maintenant();
-  await dansJardin(prisma, jardinId, async (tx) => {
+  const mail = await dansJardin(prisma, jardinId, async (tx) => {
     const [ligne] = await tx.$queryRaw<{ id: string }[]>`
       SELECT l.id FROM livraisons l
       JOIN abonnements a ON a.jardin_id = l.jardin_id AND a.id = l.abonnement_id
@@ -397,7 +417,19 @@ async function basculerAbsence(
         ? { statut: 'absence_signalee', absenceSignaleeLe: maintenant }
         : { statut: 'prevue', absenceSignaleeLe: null },
     });
+    return preparerMail(tx, {
+      jardinId,
+      adherentId: adherent.id,
+      destinataire: adherent.email,
+      message: messageAbsence({
+        jardin: jardin.nom,
+        prenom: adherent.prenom,
+        date,
+        annulee: !absent,
+      }),
+    });
   });
+  confierAuxMails(options.mails, [mail], req.log);
 }
 
 async function nouveauJeton(prisma: PrismaClient, jardinId: string, adherentId: string) {
