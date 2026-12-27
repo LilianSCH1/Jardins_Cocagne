@@ -78,11 +78,6 @@
   pointer-events: auto;
 }
 
-.topbar__connexion {
-  pointer-events: auto;
-  min-height: 2.75rem;
-}
-
 .topbar__compte {
   display: flex;
   align-items: center;
@@ -131,6 +126,10 @@
 .topbar__compte-texte small {
   color: var(--texte-doux);
   font-size: 0.68rem;
+}
+
+.topbar__compte .topbar__avatar .mat-icon {
+  color: inherit;
 }
 
 .topbar__compte .mat-icon {

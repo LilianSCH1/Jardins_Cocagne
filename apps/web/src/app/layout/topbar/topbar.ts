@@ -4,9 +4,9 @@ import { MatMenuModule } from '@angular/material/menu';
 import { Router, RouterLink } from '@angular/router';
 
 import { menuDe } from '../../core/navigation';
-import { SessionService } from '../../core/session';
+import { ROLES_A_VISITER, SessionService, libelleRole, type Role } from '../../core/session';
 
-/** Barre du haut : marque et compte de la personne connectée. */
+/** Barre du haut : marque et menu du compte, qui change d'utilisateur sans mot de passe. */
 @Component({
   selector: 'app-topbar',
   imports: [RouterLink, MatIconModule, MatMenuModule],
@@ -19,15 +19,17 @@ export class Topbar {
   private readonly routeur = inject(Router);
 
   protected readonly menu = computed(() => menuDe(this.session.role()));
-  protected readonly estVisiteur = computed(() => this.session.role() === 'visiteur');
   protected readonly estAdherent = computed(() => this.session.role() === 'adherent');
   protected readonly initiale = computed(() => {
     const prenom = this.session.utilisateur()?.prenom ?? '';
     return prenom ? prenom.charAt(0).toUpperCase() : '';
   });
 
-  protected async seDeconnecter(): Promise<void> {
-    await this.session.deconnecter();
+  protected readonly roles = ROLES_A_VISITER;
+  protected readonly libelleRole = libelleRole;
+
+  protected async changer(role: Role): Promise<void> {
+    await this.session.changer(role);
     await this.routeur.navigateByUrl(this.session.accueil());
   }
 }
