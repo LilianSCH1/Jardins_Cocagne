@@ -4,12 +4,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { NOM_COOKIE } from '../src/auth.js';
 import { dansJardin } from '../src/contexte.js';
+import type { RefNotification } from '../src/mails/notifications.js';
 import { jetonCsrf } from './csrf.js';
 import { admin, appDeTest, MOT_DE_PASSE, preparerJeu, prismaApi } from './jeu-de-test.js';
 
 /** Lundi 1er mars 2027, 10 h à Paris : les livraisons du mardi commencent le 9 mars. */
 const LUNDI = new Date('2027-03-01T09:00:00Z');
-const app = appDeTest({ maintenant: () => LUNDI });
+const envoyes: RefNotification[] = [];
+const app = appDeTest({
+  maintenant: () => LUNDI,
+  mails: { ajouter: (ref) => Promise.resolve(void envoyes.push(ref)) },
+});
 
 let jardinId: string;
 let csrf: { jeton: string; cookie: string };
@@ -134,7 +139,7 @@ describe('Inscription en ligne', () => {
     expect(JSON.stringify(body)).not.toContain('motDePasse');
   });
 
-  it('crée le compte, l’adhésion, l’abonnement et le calendrier', async () => {
+  it('crée le compte, l’adhésion, l’abonnement, le calendrier et l’e-mail de bienvenue', async () => {
     const { body } = await inscription().expect(201);
     expect(body.donnees.premiereLivraison).toBe('2027-03-09');
     expect(body.donnees.nombreLivraisons).toBeGreaterThan(30);
@@ -143,6 +148,14 @@ describe('Inscription en ligne', () => {
       tx.livraison.count({ where: { jardinId, abonnementId: body.donnees.abonnementId } }),
     );
     expect(livraisons).toBe(body.donnees.nombreLivraisons);
+    const mail = await dansJardin(admin, jardinId, (tx) =>
+      tx.notification.findFirstOrThrow({
+        where: { jardinId, adherentId: body.donnees.adherentId },
+      }),
+    );
+    expect(mail).toMatchObject({ destinataire: 'julie.martin@exemple.fr', statut: 'en_attente' });
+    expect(mail.corps).toContain('mardi 9 mars 2027');
+    expect(envoyes.map((r) => r.id)).toContain(mail.id);
 
     const places = await request(app)
       .get(`/api/v1/inscription/places?saisonId=${ids.saison}`)
@@ -355,7 +368,7 @@ describe('Espace adhérent', () => {
       .expect(200);
     expect(export_.headers['content-disposition']).toContain('attachment');
     expect(export_.body.donnees.abonnements[0].livraisons.length).toBeGreaterThan(30);
-    expect(export_.body.donnees.emails).toEqual([]);
+    expect(export_.body.donnees.emails.length).toBeGreaterThan(0);
     expect(JSON.stringify(export_.body)).not.toContain('motDePasse');
   });
 });

@@ -3,6 +3,7 @@ import { PrismaClient, type Role } from '@prisma/client';
 import { creerApp } from '../src/app.js';
 import { hacherMotDePasse } from '../src/auth.js';
 import { dansJardin } from '../src/contexte.js';
+import type { FileMails } from '../src/mails/notifications.js';
 
 /** Mot de passe de tous les comptes de test, lu dans TEST_MOT_DE_PASSE (vérifié par vitest.config.ts). */
 export const MOT_DE_PASSE = process.env['TEST_MOT_DE_PASSE']!;
@@ -16,6 +17,7 @@ export function appDeTest(
   options: {
     limiteConnexions?: number;
     accesDemo?: boolean;
+    mails?: FileMails;
     maintenant?: () => Date;
   } = {},
 ) {
@@ -24,6 +26,7 @@ export function appDeTest(
     limiteConnexions: options.limiteConnexions ?? 1000,
     limiteInscriptions: 1000,
     accesDemo: options.accesDemo ?? false,
+    mails: options.mails,
     maintenant: options.maintenant,
   });
 }

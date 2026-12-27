@@ -8,6 +8,9 @@ import { hacherMotDePasse } from './auth.js';
 import { calculerDates } from './calendrier.js';
 import { dansJardin, jardinDe, type Transaction } from './contexte.js';
 import { ErreurApi, valider } from './erreurs.js';
+import { confierAuxMails } from './mails/envoi.js';
+import { messageBienvenue } from './mails/modeles.js';
+import { preparerMail, type FileMails } from './mails/notifications.js';
 import {
   aujourdhuiParis,
   dateSeule,
@@ -18,6 +21,7 @@ import {
 import { depotsDisponibles, reserverPlace, verifierAccesDepot } from './places.js';
 
 export interface OptionsEspace {
+  readonly mails: FileMails;
   /** Horloge injectée : les tests fixent la date du jour. */
   readonly maintenant: () => Date;
 }
@@ -98,7 +102,8 @@ export function routesInscription(
 
   routeur.post('/', limiteur, async (req, res) => {
     const donnees = valider(schemaInscription, req.body);
-    const { id: jardinId } = jardinDe(req);
+    const jardin = jardinDe(req);
+    const jardinId = jardin.id;
     // Hachage hors transaction : argon2 est lent, la ligne du dépôt reste verrouillée moins longtemps.
     const empreinte = await hacherMotDePasse(donnees.motDePasse);
     const maintenant = options.maintenant();
@@ -212,11 +217,33 @@ export function routesInscription(
           date: dateSeule(date),
         })),
       });
-      return {
+
+      const nomDepot = await tx.depot.findUniqueOrThrow({
+        where: { jardinId_id: { jardinId, id: depot.id } },
+        select: { nom: true, horaires: true },
+      });
+      const mail = await preparerMail(tx, {
+        jardinId,
         adherentId: adherent.id,
-        abonnementId: abonnement.id,
-        premiereLivraison: dates[0]!,
-        nombreLivraisons: dates.length,
+        destinataire: adherent.email,
+        message: messageBienvenue({
+          jardin: jardin.nom,
+          prenom: adherent.prenom,
+          produit: produit.nom,
+          depot: nomDepot.nom,
+          horaires: nomDepot.horaires,
+          premiereLivraison: dates[0]!,
+          nombreLivraisons: dates.length,
+        }),
+      });
+      return {
+        mail,
+        reponse: {
+          adherentId: adherent.id,
+          abonnementId: abonnement.id,
+          premiereLivraison: dates[0]!,
+          nombreLivraisons: dates.length,
+        },
       };
     }).catch((erreur: unknown) => {
       // Compte déjà ouvert avec cette adresse (contrainte unique jardin + e-mail).
@@ -226,7 +253,8 @@ export function routesInscription(
       throw erreur;
     });
 
-    res.status(201).json({ donnees: resultat } satisfies Reponse<unknown>);
+    confierAuxMails(options.mails, [resultat.mail], req.log);
+    res.status(201).json({ donnees: resultat.reponse } satisfies Reponse<unknown>);
   });
 
   return routeur;

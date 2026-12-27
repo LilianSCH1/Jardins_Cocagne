@@ -19,6 +19,8 @@ const schema = z.object({
    * L'enseignant doit pouvoir ouvrir chaque module sans identifiants.
    */
   ACCES_DEMO: z.stringbool().default(false),
+  /** File des e-mails (BullMQ). Absente : les e-mails attendent en base. */
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
   NIVEAU_LOG: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

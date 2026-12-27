@@ -21,6 +21,7 @@ import { gererErreurs, routeInconnue } from './erreurs.js';
 import { routesIcal } from './ical.js';
 import { routesInscription } from './inscription.js';
 import { routesJardins } from './jardins.js';
+import { fileInactive, type FileMails } from './mails/notifications.js';
 import { routesReglages } from './reglages.js';
 
 export interface Dependances {
@@ -32,6 +33,8 @@ export interface Dependances {
   readonly limiteConnexions?: number;
   /** Inscriptions en ligne permises par adresse IP et par heure. */
   readonly limiteInscriptions?: number;
+  /** File d'envoi des e-mails ; sans Redis, ils attendent en base. */
+  readonly mails?: FileMails;
   /** Horloge, fixée par les tests. */
   readonly maintenant?: () => Date;
   /** Ouvre `/auth/demo` : essai de chaque rôle sans mot de passe (voir `OptionsAuth`). */
@@ -51,6 +54,7 @@ export function creerApp({
   cookieSecurise = false,
   limiteConnexions = 10,
   limiteInscriptions = 5,
+  mails = fileInactive,
   maintenant = () => new Date(),
   accesDemo = false,
 }: Dependances): Express {
@@ -96,9 +100,9 @@ export function creerApp({
   // Phase 3 : inscription ouverte aux visiteurs et espace de l'adhérent connecté.
   parJardin.use(
     '/inscription',
-    routesInscription(prisma, { maintenant, limite: limiteInscriptions }),
+    routesInscription(prisma, { mails, maintenant, limite: limiteInscriptions }),
   );
-  parJardin.use('/moi', routesEspaceAdherent(prisma, { maintenant }));
+  parJardin.use('/moi', routesEspaceAdherent(prisma, { mails, maintenant }));
   app.use('/api/v1', parJardin);
 
   app.use(routeInconnue);
