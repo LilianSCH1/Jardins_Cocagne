@@ -16,6 +16,7 @@ export const prismaApi = new PrismaClient({ datasourceUrl: process.env['DATABASE
 export function appDeTest(
   options: {
     limiteConnexions?: number;
+    accesDemo?: boolean;
     mails?: FileMails;
     maintenant?: () => Date;
   } = {},
@@ -24,6 +25,7 @@ export function appDeTest(
     prisma: prismaApi,
     limiteConnexions: options.limiteConnexions ?? 1000,
     limiteInscriptions: 1000,
+    accesDemo: options.accesDemo ?? false,
     mails: options.mails,
     maintenant: options.maintenant,
   });

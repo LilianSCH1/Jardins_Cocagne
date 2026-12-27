@@ -37,6 +37,8 @@ export interface Dependances {
   readonly mails?: FileMails;
   /** Horloge, fixée par les tests. */
   readonly maintenant?: () => Date;
+  /** Ouvre `/auth/demo` : essai de chaque rôle sans mot de passe (voir `OptionsAuth`). */
+  readonly accesDemo?: boolean;
 }
 
 export const VERSION_API = '0.2.0';
@@ -54,6 +56,7 @@ export function creerApp({
   limiteInscriptions = 5,
   mails = fileInactive,
   maintenant = () => new Date(),
+  accesDemo = false,
 }: Dependances): Express {
   const app = express();
 
@@ -79,7 +82,7 @@ export function creerApp({
   // Tout le reste s'adresse à un jardin, et éventuellement à une personne connectée.
   const parJardin = Router();
   parJardin.use(resoudreJardin(prisma, jardinParDefaut), authentifier(prisma));
-  parJardin.use('/auth', routesAuth(prisma, { cookieSecurise, limiteConnexions }));
+  parJardin.use('/auth', routesAuth(prisma, { cookieSecurise, limiteConnexions, accesDemo }));
   // Lien iCal lu par les agendas : lecture seule, protégée par son jeton secret.
   parJardin.use('/ical', routesIcal(prisma));
   // Toutes les écritures suivantes exigent le jeton CSRF de la session same-origin.

@@ -60,9 +60,8 @@ describe('App', () => {
     const vue = await afficher('visiteur');
 
     expect(vue.querySelector('.topbar__marque')?.textContent).toContain('Jardins de Cocagne');
-    const connexion = vue.querySelector<HTMLAnchorElement>('a.topbar__connexion');
-    expect(connexion?.textContent).toContain('Se connecter');
-    expect(connexion?.getAttribute('href')).toBe('/connexion');
+    expect(vue.querySelector('.topbar__compte-nom')?.textContent).toContain('Visiteur');
+    expect(vue.textContent).not.toContain('Se connecter');
   });
 
   it.each<Role>([
@@ -257,68 +256,118 @@ describe('roleGuard', () => {
   });
 });
 
-describe('Connexion', () => {
+describe("Changement d'utilisateur", () => {
+  const tour = () => new Promise((fin) => setTimeout(fin));
+  const erreur = { status: 401, statusText: 'Unauthorized' };
+  let session: SessionService;
+  let http: HttpTestingController;
+
   beforeEach(async () => {
+    sessionStorage.clear();
     await TestBed.configureTestingModule({
+      imports: [App],
       providers: [
         provideRouter(routes, withComponentInputBinding()),
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
     }).compileComponents();
+    session = TestBed.inject(SessionService);
+    http = TestBed.inject(HttpTestingController);
   });
+  afterEach(() => sessionStorage.clear());
 
-  async function remplir(email: string, motDePasse: string) {
-    const harnais = await RouterTestingHarness.create();
-    await harnais.navigateByUrl('/connexion');
-    const vue = harnais.routeNativeElement!;
-    const champ = (selecteur: string) => vue.querySelector<HTMLInputElement>(selecteur)!;
-    champ('input[type="email"]').value = email;
-    champ('input[type="email"]').dispatchEvent(new Event('input'));
-    champ('input[autocomplete="current-password"]').value = motDePasse;
-    champ('input[autocomplete="current-password"]').dispatchEvent(new Event('input'));
-    vue.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-    return harnais;
+  function repondreDemo(role: Exclude<Role, 'visiteur'>): void {
+    const requete = http.expectOne('/api/v1/auth/demo');
+    expect(requete.request.body).toEqual({ role });
+    requete.flush({ donnees: utilisateur(role) });
   }
 
-  it("ouvre la session renvoyée par l'API et mène à l'accueil du rôle", async () => {
-    const harnais = await remplir('direction@thaon.test', 'secret');
+  it("ouvre d'office la direction, sans écran de connexion", async () => {
+    const chargement = session.charger();
+    http.expectOne('/api/v1/auth/moi').flush({}, erreur);
+    await tour();
+    repondreDemo('direction');
+    await chargement;
 
-    const requete = TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/connexion');
-    expect(requete.request.body).toEqual({ email: 'direction@thaon.test', motDePasse: 'secret' });
-    requete.flush({ donnees: utilisateur('direction') });
-    await harnais.fixture.whenStable();
-
-    expect(TestBed.inject(SessionService).role()).toBe('direction');
-    expect(TestBed.inject(Router).url).toBe('/gestion');
+    expect(session.role()).toBe('direction');
+    expect(session.apercu()).toBe(false);
   });
 
-  it("affiche le message d'erreur de l'API", async () => {
-    const harnais = await remplir('direction@thaon.test', 'faux');
+  it('reprend la session déjà ouverte', async () => {
+    const chargement = session.charger();
+    http.expectOne('/api/v1/auth/moi').flush({ donnees: utilisateur('livreur') });
+    await chargement;
 
-    TestBed.inject(HttpTestingController)
-      .expectOne('/api/v1/auth/connexion')
-      .flush(
-        {
-          erreur: {
-            code: 'identifiants_invalides',
-            message: 'Adresse e-mail ou mot de passe incorrect.',
-          },
-        },
-        { status: 401, statusText: 'Unauthorized' },
-      );
-    await harnais.fixture.whenStable();
-    harnais.detectChanges();
-
-    expect(harnais.routeNativeElement?.querySelector('[role="alert"]')?.textContent).toContain(
-      'Adresse e-mail ou mot de passe incorrect.',
-    );
-    expect(TestBed.inject(SessionService).estConnecte()).toBe(false);
+    http.expectNone('/api/v1/auth/demo');
+    expect(session.role()).toBe('livreur');
   });
 
-  it("n'appelle pas l'API si le formulaire est incomplet", async () => {
-    await remplir('', '');
+  it('reste visiteur après un rechargement si on l’a choisi', async () => {
+    sessionStorage.setItem('cocagne-role', 'visiteur');
+    const chargement = session.charger();
+    http.expectOne('/api/v1/auth/deconnexion').flush(null);
+    await chargement;
 
-    TestBed.inject(HttpTestingController).expectNone('/api/v1/auth/connexion');
+    expect(session.role()).toBe('visiteur');
+  });
+
+  it("change quand même d'utilisateur si l'API refuse ou ne répond pas", async () => {
+    const changement = session.changer('salarie');
+    http.expectOne('/api/v1/auth/demo').error(new ProgressEvent('error'));
+    await changement;
+
+    expect(session.role()).toBe('salarie');
+    expect(session.apercu()).toBe(true);
+
+    const retour = session.changer('visiteur');
+    http.expectOne('/api/v1/auth/deconnexion').error(new ProgressEvent('error'));
+    await retour;
+    expect(session.role()).toBe('visiteur');
+  });
+
+  it('ferme la session précédente pour un rôle sans compte', async () => {
+    session.ouvrir(utilisateur('direction'));
+    const changement = session.changer('partenaire');
+    http.expectOne('/api/v1/auth/deconnexion').flush(null);
+    await changement;
+
+    expect(session.role()).toBe('partenaire');
+    expect(session.apercu()).toBe(true);
+  });
+
+  it("propose tous les utilisateurs dans le menu et ouvre l'accueil du rôle choisi", async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('.topbar__compte')!
+      .click();
+    await fixture.whenStable();
+
+    const choix = [...document.querySelectorAll<HTMLButtonElement>('.compte-role')];
+    expect(choix.map((b) => b.querySelector('.mat-mdc-menu-item-text span')?.textContent)).toEqual([
+      'Visiteur',
+      'Adhérent',
+      'Livreur',
+      'Bénévole',
+      'Salarié',
+      'Direction',
+      'Réseau Cocagne',
+      'Partenaire',
+    ]);
+
+    choix[2]!.click();
+    repondreDemo('livreur');
+    await tour();
+    await fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/tournee');
+  });
+
+  it("n'a plus de page de connexion", async () => {
+    ouvrir('visiteur');
+    const harnais = await RouterTestingHarness.create();
+    await harnais.navigateByUrl('/connexion');
+
+    expect(TestBed.inject(Router).url).toBe('/a_propos');
   });
 });

@@ -13,6 +13,17 @@ export const schemaConnexion = z.object({
 });
 export type Connexion = z.infer<typeof schemaConnexion>;
 
+/** Accès de démonstration : le rôle à essayer, sans mot de passe (si l'API l'autorise). */
+export const schemaAccesDemo = z.object({
+  role: z.enum(ROLES, { error: 'Rôle inconnu.' }),
+});
+export type AccesDemo = z.infer<typeof schemaAccesDemo>;
+
+/** Rôles qu'on peut essayer en démonstration dans le jardin consulté. */
+export interface RolesDemo {
+  roles: RoleApi[];
+}
+
 /** Personne connectée, telle que l'API la décrit à l'interface. */
 export interface UtilisateurConnecte {
   id: string;

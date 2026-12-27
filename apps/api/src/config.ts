@@ -14,6 +14,11 @@ const schema = z.object({
   LIMITE_CONNEXIONS: z.coerce.number().int().min(1).default(10),
   /** Inscriptions en ligne par adresse IP et par heure. */
   LIMITE_INSCRIPTIONS: z.coerce.number().int().min(1).default(5),
+  /**
+   * Accès de démonstration sans mot de passe, pour les rendus notés (true/false).
+   * L'enseignant doit pouvoir ouvrir chaque module sans identifiants.
+   */
+  ACCES_DEMO: z.stringbool().default(false),
   /** File des e-mails (BullMQ). Absente : les e-mails attendent en base. */
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
   NIVEAU_LOG: z

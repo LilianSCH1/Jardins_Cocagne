@@ -38,11 +38,6 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/a_propos/a_propos').then((module) => module.APropos),
   },
   {
-    path: 'connexion',
-    title: 'Connexion · Jardins de Cocagne',
-    loadComponent: () => import('./pages/connexion/connexion').then((module) => module.Connexion),
-  },
-  {
     path: 'carte',
     title: 'Points de dépôt · Jardins de Cocagne',
     loadComponent: () => import('./pages/carte/carte').then((module) => module.Carte),
