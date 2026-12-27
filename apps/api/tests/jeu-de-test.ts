@@ -3,6 +3,7 @@ import { PrismaClient, type Role } from '@prisma/client';
 import { creerApp } from '../src/app.js';
 import { hacherMotDePasse } from '../src/auth.js';
 import { dansJardin } from '../src/contexte.js';
+import type { FileMails } from '../src/mails/notifications.js';
 
 /** Mot de passe de tous les comptes de test, lu dans TEST_MOT_DE_PASSE (vérifié par vitest.config.ts). */
 export const MOT_DE_PASSE = process.env['TEST_MOT_DE_PASSE']!;
@@ -12,11 +13,18 @@ export const admin = new PrismaClient({ datasourceUrl: process.env['DATABASE_URL
 /** Compte de l'API (cocagne_api) : soumis à RLS, comme en production. */
 export const prismaApi = new PrismaClient({ datasourceUrl: process.env['DATABASE_URL'] });
 
-export function appDeTest(options: { limiteConnexions?: number; maintenant?: () => Date } = {}) {
+export function appDeTest(
+  options: {
+    limiteConnexions?: number;
+    mails?: FileMails;
+    maintenant?: () => Date;
+  } = {},
+) {
   return creerApp({
     prisma: prismaApi,
     limiteConnexions: options.limiteConnexions ?? 1000,
     limiteInscriptions: 1000,
+    mails: options.mails,
     maintenant: options.maintenant,
   });
 }
