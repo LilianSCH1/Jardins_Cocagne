@@ -22,8 +22,12 @@ const serveur = creerApp({
   cookieSecurise: config.NODE_ENV === 'production',
   limiteConnexions: config.LIMITE_CONNEXIONS,
   limiteInscriptions: config.LIMITE_INSCRIPTIONS,
+  accesDemo: config.ACCES_DEMO,
 }).listen(config.PORT, () => {
   journal.info(`API prête sur http://localhost:${config.PORT}/api/sante`);
+  if (config.ACCES_DEMO) {
+    journal.warn('Accès de démonstration actif : chaque rôle est ouvert sans mot de passe.');
+  }
 });
 
 async function arreter(signal: string): Promise<void> {

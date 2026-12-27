@@ -12,11 +12,18 @@ export const admin = new PrismaClient({ datasourceUrl: process.env['DATABASE_URL
 /** Compte de l'API (cocagne_api) : soumis à RLS, comme en production. */
 export const prismaApi = new PrismaClient({ datasourceUrl: process.env['DATABASE_URL'] });
 
-export function appDeTest(options: { limiteConnexions?: number; maintenant?: () => Date } = {}) {
+export function appDeTest(
+  options: {
+    limiteConnexions?: number;
+    accesDemo?: boolean;
+    maintenant?: () => Date;
+  } = {},
+) {
   return creerApp({
     prisma: prismaApi,
     limiteConnexions: options.limiteConnexions ?? 1000,
     limiteInscriptions: 1000,
+    accesDemo: options.accesDemo ?? false,
     maintenant: options.maintenant,
   });
 }
