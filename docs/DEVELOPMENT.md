@@ -83,6 +83,22 @@ Le jeu de données crée un compte par rôle, `<role>@thaon.test` (direction, sa
 benevole, livreur, adherent), avec le mot de passe `SEED_MOT_DE_PASSE` de `apps/api/.env`. La session est un cookie httpOnly ; après 5 échecs, le compte
 est bloqué 15 minutes.
 
+### Accès de démonstration (rendus 15, 16 et 17)
+
+L'interface n'a pas d'écran de connexion : elle ouvre d'office la session de la direction.
+Le menu du compte, en haut à droite, passe à n'importe quel rôle ou au visiteur, sans mot
+de passe. Le choix est retenu le temps de l'onglet.
+
+Avec `ACCES_DEMO=true` (dans `.env` pour Docker, dans `apps/api/.env` sinon), `POST /api/v1/auth/demo`
+ouvre une vraie session (cookie httpOnly) sur un compte fictif du jeu de données
+(`<role>@<jardin>.test`), dans le jardin de la requête. Un vrai compte n'est jamais ouvert
+sans son mot de passe. Les contrôles de rôle et l'isolation RLS s'appliquent ensuite comme
+après une connexion par mot de passe (`POST /api/v1/auth/connexion`, toujours disponible).
+
+Sans `ACCES_DEMO` (fermé par défaut, à garder ainsi hors démonstration), si l'API ne
+répond pas, ou pour un rôle sans compte (réseau, partenaire), le changement d'utilisateur
+marche quand même : les écrans s'ouvrent en « aperçu sans données », et l'API ne livre rien.
+
 ## Devcontainer
 
 Ouvrir le dossier dans VS Code, puis choisir `Dev Containers: Reopen in Container`. Le conteneur fournit Node.js 24, Docker-in-Docker, les extensions Angular, Prettier, Docker et GitHub Actions, installe les dépendances avec `npm ci`, et expose les ports 4200 et 8080.
