@@ -7,11 +7,16 @@ on:
     paths:
       - apps/web/Dockerfile
       - apps/web/nginx.conf
+      - apps/web/src/**
       - apps/api/Dockerfile
+      - apps/api/src/**
       - apps/api/prisma/**
+      - packages/shared/src/**
       - .dockerignore
       - docker-compose.yml
+      - package.json
       - package-lock.json
+      - .nvmrc
       - .github/workflows/container.yml
       - .github/workflows/cd.yml
   workflow_dispatch:
@@ -81,13 +86,11 @@ jobs:
             jardins-cocagne-api:ci node dist/outils/base.js
       - name: 🚀 Démarrer le conteneur
         run: |
-          reseau=""
-          env=""
+          options=()
           if [ "${{ matrix.app }}" = "api" ]; then
-            reseau="--network cocagne-ci"
-            env="-e DATABASE_URL=postgresql://cocagne_api:$APP_DB_PASSWORD@base:5432/cocagne"
+            options+=(--network cocagne-ci -e "DATABASE_URL=postgresql://cocagne_api:$APP_DB_PASSWORD@base:5432/cocagne")
           fi
-          docker run --detach --name app-ci $reseau $env \
+          docker run --detach --name app-ci "${options[@]}" \
             --publish ${{ matrix.port }}:${{ matrix.port }} \
             --read-only --tmpfs /tmp:mode=1777 --cap-drop ALL --security-opt no-new-privileges:true \
             jardins-cocagne-${{ matrix.app }}:ci

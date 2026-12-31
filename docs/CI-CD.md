@@ -17,11 +17,14 @@ Docker de l'application.
 
 Sur Node.js 24, la CI enchaîne :
 
-1. `npm audit --omit=dev --audit-level=high` pour les dépendances de production ;
+1. `npm audit --omit=dev --audit-level=high` pour les vulnérabilités des dépendances de production ;
 2. `npm ci` pour installer exactement les versions du lockfile ;
-3. `npm run format:check` pour vérifier le formatage des fichiers d'infrastructure ;
-4. `npm run test:ci` pour les tests API et web ;
+3. `npm run lint` et `npm run format:check` ;
+4. les migrations sur une base PostgreSQL vierge, puis les tests API (isolation RLS comprise) et web ;
 5. `npm run build` pour vérifier la compilation de production.
+
+Les branches de fonctionnalité passent par la pull request : elles ne déclenchent plus un
+deuxième passage de CI à chaque push.
 
 Aucun secret n'est utilisé par la CI. Sur une pull request, les anciennes exécutions sont
 annulées automatiquement.
