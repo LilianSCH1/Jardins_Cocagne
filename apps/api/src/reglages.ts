@@ -36,14 +36,13 @@ export function routesReglages(prisma: PrismaClient): Router {
 
   routeur.get('/', async (req, res) => {
     const { id } = jardinDe(req);
-    const { jardin, saisons, fermetures } = await dansJardin(prisma, id, async (tx) => ({
-      jardin: await tx.jardin.findUniqueOrThrow({ where: { id } }),
-      saisons: await tx.saison.findMany({ where: { jardinId: id }, orderBy: { debut: 'desc' } }),
-      fermetures: await tx.fermeture.findMany({
-        where: { jardinId: id },
-        orderBy: { date: 'asc' },
-      }),
-    }));
+    const [jardin, saisons, fermetures] = await dansJardin(prisma, id, (tx) =>
+      Promise.all([
+        tx.jardin.findUniqueOrThrow({ where: { id } }),
+        tx.saison.findMany({ where: { jardinId: id }, orderBy: { debut: 'desc' } }),
+        tx.fermeture.findMany({ where: { jardinId: id }, orderBy: { date: 'asc' } }),
+      ]),
+    );
     const annees = saisons.flatMap((s) => [s.debut.getUTCFullYear(), s.fin.getUTCFullYear()]);
     const corps: Reponse<unknown> = {
       donnees: {

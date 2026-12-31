@@ -105,52 +105,61 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
     const jardin = jardinDe(req);
     const maintenant = new Date();
 
-    const tentative = await dansJardin(prisma, jardin.id, async (tx): Promise<Tentative> => {
-      // Verrou de ligne jusqu'à la fin de la transaction : chaque essai voit le
-      // compteur et le blocage laissés par le précédent. NOWAIT : un essai lancé
-      // pendant qu'un autre est en cours sur le même compte est refusé tout de
-      // suite, au lieu d'attendre en occupant une connexion à la base.
-      await tx.$executeRaw`
+    const tentative = await dansJardin(
+      prisma,
+      jardin.id,
+      async (tx): Promise<Tentative> => {
+        // Verrou de ligne jusqu'à la fin de la transaction : chaque essai voit le
+        // compteur et le blocage laissés par le précédent. NOWAIT : un essai lancé
+        // pendant qu'un autre est en cours sur le même compte est refusé tout de
+        // suite, au lieu d'attendre en occupant une connexion à la base.
+        await tx.$executeRaw`
           SELECT 1 FROM utilisateurs
           WHERE jardin_id = ${jardin.id}::uuid AND email = ${email}
           FOR UPDATE NOWAIT`;
-      const compte = await tx.utilisateur.findUnique({
-        where: { jardinId_email: { jardinId: jardin.id, email } },
-      });
-      if (!compte || (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant)) {
-        await verifierLeurre(motDePasse);
-        return { issue: 'refusee' };
-      }
-
-      if (!(await argon2.verify(compte.motDePasse, motDePasse))) {
-        // Incrément atomique : des essais simultanés ne peuvent pas se perdre.
-        const { echecsConnexion } = await tx.utilisateur.update({
-          where: { id: compte.id },
-          data: { echecsConnexion: { increment: 1 } },
-          select: { echecsConnexion: true },
+        const compte = await tx.utilisateur.findUnique({
+          where: { jardinId_email: { jardinId: jardin.id, email } },
         });
-        if (echecsConnexion >= ECHECS_AVANT_VERROU) {
-          await tx.utilisateur.update({
-            where: { id: compte.id },
-            data: {
-              echecsConnexion: 0,
-              verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
-            },
-          });
+        if (!compte || (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant)) {
+          await verifierLeurre(motDePasse);
+          return { issue: 'refusee' };
         }
-        return { issue: 'refusee' };
-      }
 
-      await tx.utilisateur.update({
-        where: { id: compte.id },
-        data: { echecsConnexion: 0, verrouilleJusqua: null },
-      });
-      return {
-        issue: 'reussie',
-        jeton: await creerSession(tx, compte, maintenant),
-        utilisateur: decrire(compte, jardin),
-      };
-    }).catch(async (erreur: unknown): Promise<Tentative> => {
+        if (!(await argon2.verify(compte.motDePasse, motDePasse))) {
+          // Incrément atomique : des essais simultanés ne peuvent pas se perdre.
+          const { echecsConnexion } = await tx.utilisateur.update({
+            where: { id: compte.id },
+            data: { echecsConnexion: { increment: 1 } },
+            select: { echecsConnexion: true },
+          });
+          if (echecsConnexion >= ECHECS_AVANT_VERROU) {
+            await tx.utilisateur.update({
+              where: { id: compte.id },
+              data: {
+                echecsConnexion: 0,
+                verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
+              },
+            });
+          }
+          return { issue: 'refusee' };
+        }
+
+        await tx.utilisateur.update({
+          where: { id: compte.id },
+          data: { echecsConnexion: 0, verrouilleJusqua: null },
+        });
+        return {
+          issue: 'reussie',
+          jeton: await creerSession(tx, compte, maintenant),
+          utilisateur: decrire(compte, jardin),
+        };
+      },
+      {
+        // Les vérifications argon2 simultanées peuvent dépasser le délai par défaut de 5 s.
+        timeout: 20_000,
+        maxWait: 10_000,
+      },
+    ).catch(async (erreur: unknown): Promise<Tentative> => {
       if (!estVerrouOccupe(erreur)) throw erreur;
       // Même durée qu'un refus ordinaire : la rapidité ne trahit pas l'existence du compte.
       await verifierLeurre(motDePasse);
