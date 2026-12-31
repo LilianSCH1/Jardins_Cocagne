@@ -21,13 +21,29 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
     <section class="page page-panneau gestion">
       <p class="page-surtitre">Gestion</p>
       <h1 class="page-titre">Paniers et abonnements</h1>
-      @if (erreur()) { <p class="gestion__erreur" role="alert">{{ erreur() }}</p> }
-      @if (message()) { <p class="gestion__ok" role="status">{{ message() }}</p> }
+      @if (erreur()) {
+        <p class="gestion__erreur" role="alert">{{ erreur() }}</p>
+      }
+      @if (message()) {
+        <p class="gestion__ok" role="status">{{ message() }}</p>
+      }
 
       <h2 class="page-section">Paniers</h2>
       <form class="gestion__ligne" (ngSubmit)="creerProduit()">
-        <input name="produitNom" placeholder="Petit panier" [(ngModel)]="nouveauProduit.nom" required />
-        <input name="produitPrix" type="number" placeholder="Prix" [(ngModel)]="nouveauProduit.prix" min="0" required />
+        <input
+          name="produitNom"
+          placeholder="Petit panier"
+          [(ngModel)]="nouveauProduit.nom"
+          required
+        />
+        <input
+          name="produitPrix"
+          type="number"
+          placeholder="Prix"
+          [(ngModel)]="nouveauProduit.prix"
+          min="0"
+          required
+        />
         <button class="bouton" type="submit">Ajouter le panier</button>
       </form>
       @if (chargement()) {
@@ -45,13 +61,16 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
                 <span>{{ produit.prix }} € · {{ produit.actif ? 'actif' : 'inactif' }}</span>
               </span>
             </li>
-          } @empty { <li class="page-texte">Aucun panier.</li> }
+          } @empty {
+            <li class="page-texte">Aucun panier.</li>
+          }
         </ul>
       }
 
       <h2 class="page-section">Nouvel abonnement</h2>
       <form class="gestion__grille" (ngSubmit)="creerAbonnement()">
-        <label>Adhérent
+        <label
+          >Adhérent
           <select name="aboAdherent" [(ngModel)]="nouvelAbonnement.adherentId" required>
             <option value="">Choisir</option>
             @for (a of adherents(); track a.id) {
@@ -59,13 +78,17 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
             }
           </select>
         </label>
-        <label>Panier
+        <label
+          >Panier
           <select name="aboProduit" [(ngModel)]="nouvelAbonnement.produitId" required>
             <option value="">Choisir</option>
-            @for (p of produits(); track p.id) { <option [value]="p.id">{{ p.nom }}</option> }
+            @for (p of produits(); track p.id) {
+              <option [value]="p.id">{{ p.nom }}</option>
+            }
           </select>
         </label>
-        <label>Dépôt
+        <label
+          >Dépôt
           <select name="aboDepot" [(ngModel)]="nouvelAbonnement.depotId" required>
             <option value="">Choisir</option>
             @for (d of depots(); track d.id) {
@@ -75,30 +98,59 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
             }
           </select>
         </label>
-        <label>Tournée
+        <label
+          >Tournée
           <select name="aboTournee" [(ngModel)]="nouvelAbonnement.tourneeId" required>
             <option value="">Choisir</option>
-            @for (t of tournees(); track t.id) { <option [value]="t.id">{{ t.nom }}</option> }
+            @for (t of tournees(); track t.id) {
+              <option [value]="t.id">{{ t.nom }}</option>
+            }
           </select>
         </label>
-        <label>Saison
+        <label
+          >Saison
           <select name="aboSaison" [(ngModel)]="nouvelAbonnement.saisonId" required>
             <option value="">Choisir</option>
-            @for (s of saisons(); track s.id) { <option [value]="s.id">{{ s.nom }}</option> }
+            @for (s of saisons(); track s.id) {
+              <option [value]="s.id">{{ s.nom }}</option>
+            }
           </select>
         </label>
-        <label>Fréquence
+        <label
+          >Fréquence
           <select name="aboFrequence" [(ngModel)]="nouvelAbonnement.frequence">
             <option value="hebdomadaire">Chaque semaine</option>
             <option value="quinzaine">Tous les 15 jours</option>
+            <option value="mensuelle">Une fois par mois</option>
           </select>
         </label>
-        <label>Début<input name="aboDebut" type="date" [(ngModel)]="nouvelAbonnement.debut" required /></label>
+        @if (nouvelAbonnement.frequence === 'mensuelle') {
+          <label
+            >Semaine du mois
+            <select name="aboSemaineMois" [(ngModel)]="nouvelAbonnement.semaineDuMois">
+              <option [ngValue]="null">Automatique</option>
+              @for (semaine of [1, 2, 3, 4, 5]; track semaine) {
+                <option [ngValue]="semaine">{{ semaine }}e semaine</option>
+              }
+            </select>
+          </label>
+        }
+        <label
+          >Début<input name="aboDebut" type="date" [(ngModel)]="nouvelAbonnement.debut" required
+        /></label>
         <label>Fin<input name="aboFin" type="date" [(ngModel)]="nouvelAbonnement.fin" /></label>
-        <label>Nombre de livraisons
-          <input name="aboNombre" type="number" [(ngModel)]="nouvelAbonnement.nombreLivraisons" min="1" required />
+        <label
+          >Nombre de livraisons
+          <input
+            name="aboNombre"
+            type="number"
+            [(ngModel)]="nouvelAbonnement.nombreLivraisons"
+            min="1"
+            required
+          />
         </label>
-        <label>Parité quinzaine
+        <label
+          >Parité quinzaine
           <select name="aboParite" [(ngModel)]="nouvelAbonnement.parite">
             <option [ngValue]="null">Automatique</option>
             <option [ngValue]="0">Semaine paire</option>
@@ -108,7 +160,12 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
         <button class="bouton bouton--citron" type="submit">Créer l'abonnement</button>
       </form>
 
-      <h2 class="page-section">Abonnements @if (!chargement()) { ({{ abonnements().length }}) }</h2>
+      <h2 class="page-section">
+        Abonnements
+        @if (!chargement()) {
+          ({{ abonnements().length }})
+        }
+      </h2>
       @if (chargement()) {
         <ul class="liste" role="status" aria-label="Chargement des abonnements">
           @for (n of [1, 2, 3, 4]; track n) {
@@ -120,15 +177,25 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
           @for (abonnement of abonnements(); track abonnement.id) {
             <li class="ligne">
               <span class="ligne__texte">
-                <strong>{{ abonnement.adherent.prenom }} {{ abonnement.adherent.nom }} · {{ abonnement.produit.nom }}</strong>
+                <strong
+                  >{{ abonnement.adherent.prenom }} {{ abonnement.adherent.nom }} ·
+                  {{ abonnement.produit.nom }}</strong
+                >
                 <span>
                   {{ abonnement.depot.nom }} · {{ abonnement.tournee?.nom ?? 'sans tournée' }} ·
-                  {{ abonnement.frequence }} · {{ abonnement.livraisonsGenerees }}/{{ abonnement.nombreLivraisons }} livraisons
+                  {{ abonnement.frequence }} · {{ abonnement.livraisonsGenerees }}/{{
+                    abonnement.nombreLivraisons
+                  }}
+                  livraisons
                 </span>
               </span>
-              <button class="bouton" type="button" (click)="generer(abonnement)">Générer le calendrier</button>
+              <button class="bouton" type="button" (click)="generer(abonnement)">
+                Générer le calendrier
+              </button>
             </li>
-          } @empty { <li class="page-texte">Aucun abonnement.</li> }
+          } @empty {
+            <li class="page-texte">Aucun abonnement.</li>
+          }
         </ul>
       }
     </section>
@@ -149,11 +216,12 @@ export class GestionAbonnements extends GestionPage {
     depotId: '',
     tourneeId: '',
     saisonId: '',
-    frequence: 'hebdomadaire' as 'hebdomadaire' | 'quinzaine',
+    frequence: 'hebdomadaire' as 'hebdomadaire' | 'quinzaine' | 'mensuelle',
     debut: '',
     fin: '',
     nombreLivraisons: 25,
     parite: null as number | null,
+    semaineDuMois: null as number | null,
   };
 
   constructor() {
@@ -197,6 +265,10 @@ export class GestionAbonnements extends GestionPage {
         this.service.creerAbonnement({
           ...this.nouvelAbonnement,
           fin: this.nouvelAbonnement.fin || null,
+          semaineDuMois:
+            this.nouvelAbonnement.frequence === 'mensuelle'
+              ? this.nouvelAbonnement.semaineDuMois
+              : null,
         }),
       'Abonnement créé.',
     );

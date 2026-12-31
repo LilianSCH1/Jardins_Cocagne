@@ -20,19 +20,42 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
     <section class="page page-panneau gestion">
       <p class="page-surtitre">Gestion</p>
       <h1 class="page-titre">Adhérents</h1>
-      @if (erreur()) { <p class="gestion__erreur" role="alert">{{ erreur() }}</p> }
-      @if (message()) { <p class="gestion__ok" role="status">{{ message() }}</p> }
+      @if (erreur()) {
+        <p class="gestion__erreur" role="alert">{{ erreur() }}</p>
+      }
+      @if (message()) {
+        <p class="gestion__ok" role="status">{{ message() }}</p>
+      }
 
       <h2 class="page-section">Nouvel adhérent</h2>
       <form class="gestion__grille" (ngSubmit)="creerAdherent()">
+        <label
+          >Type
+          <select name="type" [(ngModel)]="nouvelAdherent.type">
+            <option value="physique">Particulier</option>
+            <option value="morale">Professionnel / structure</option>
+          </select>
+        </label>
+        <label>Civilité<input name="civilite" [(ngModel)]="nouvelAdherent.civilite" /></label>
+        <label
+          >Raison sociale
+          <input name="raisonSociale" [(ngModel)]="nouvelAdherent.raisonSociale" />
+        </label>
         <label>Nom<input name="nom" [(ngModel)]="nouvelAdherent.nom" required /></label>
         <label>Prénom<input name="prenom" [(ngModel)]="nouvelAdherent.prenom" required /></label>
         <label>E-mail<input name="email" type="email" [(ngModel)]="nouvelAdherent.email" /></label>
         <label>Téléphone<input name="tel" [(ngModel)]="nouvelAdherent.telephone" /></label>
         <label>Adresse<input name="adresse" [(ngModel)]="nouvelAdherent.adresse" /></label>
-        <label>Code postal<input name="cp" [(ngModel)]="nouvelAdherent.codePostal" maxlength="5" required /></label>
+        <label
+          >Code postal<input
+            name="cp"
+            [(ngModel)]="nouvelAdherent.codePostal"
+            maxlength="5"
+            required
+        /></label>
         <label>Ville<input name="ville" [(ngModel)]="nouvelAdherent.ville" required /></label>
-        <label>Catégorie
+        <label
+          >Catégorie
           <select name="categorie" [(ngModel)]="nouvelAdherent.categorieId">
             <option value="">Aucune</option>
             @for (categorie of categories(); track categorie.id) {
@@ -52,12 +75,16 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
           </div>
           @if (chargement()) {
             <ul class="liste" aria-hidden="true">
-              @for (n of [1, 2, 3]; track n) { <app-skeleton-ligne [avecAction]="false" /> }
+              @for (n of [1, 2, 3]; track n) {
+                <app-skeleton-ligne [avecAction]="false" />
+              }
             </ul>
           } @else {
             <ul class="liste">
               @for (categorie of categories(); track categorie.id) {
-                <li class="ligne"><span>{{ categorie.nom }}</span></li>
+                <li class="ligne">
+                  <span>{{ categorie.nom }}</span>
+                </li>
               }
             </ul>
           }
@@ -67,41 +94,70 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
           <h2 class="page-section">Types d'adhésion</h2>
           <div class="gestion__ligne">
             <input name="typeNom" placeholder="Nom" [(ngModel)]="nouveauType.nom" />
-            <input name="typeMontant" type="number" placeholder="Montant" [(ngModel)]="nouveauType.montant" />
+            <input
+              name="typeMontant"
+              type="number"
+              placeholder="Montant"
+              [(ngModel)]="nouveauType.montant"
+            />
             <button class="bouton" type="submit">Ajouter</button>
           </div>
           @if (chargement()) {
             <ul class="liste" aria-hidden="true">
-              @for (n of [1, 2, 3]; track n) { <app-skeleton-ligne [avecAction]="false" /> }
+              @for (n of [1, 2, 3]; track n) {
+                <app-skeleton-ligne [avecAction]="false" />
+              }
             </ul>
           } @else {
             <ul class="liste">
               @for (type of types(); track type.id) {
-                <li class="ligne"><span>{{ type.nom }}</span><strong>{{ type.montant }} €</strong></li>
+                <li class="ligne">
+                  <span>{{ type.nom }}</span
+                  ><strong>{{ type.montant }} €</strong>
+                </li>
               }
             </ul>
           }
         </form>
       </div>
 
-      <h2 class="page-section">Liste @if (!chargement()) { ({{ adherents().length }}) }</h2>
+      <h2 class="page-section">
+        Liste
+        @if (!chargement()) {
+          ({{ adherents().length }})
+        }
+      </h2>
       @if (chargement()) {
         <ul class="liste" role="status" aria-label="Chargement des adhérents">
-          @for (n of [1, 2, 3, 4]; track n) { <app-skeleton-ligne /> }
+          @for (n of [1, 2, 3, 4]; track n) {
+            <app-skeleton-ligne />
+          }
         </ul>
       } @else {
         <ul class="liste">
           @for (adherent of adherents(); track adherent.id) {
             <li class="ligne">
               <span class="ligne__texte">
-                <strong>{{ adherent.prenom }} {{ adherent.nom }}</strong>
-                <span>{{ adherent.ville }} · {{ adherent.categorie?.nom ?? 'sans catégorie' }}</span>
+                <strong>
+                  {{ adherent.raisonSociale || adherent.prenom + ' ' + adherent.nom }}
+                </strong>
+                <span>
+                  {{ adherent.type === 'morale' ? 'Professionnel' : 'Particulier' }} ·
+                  {{ adherent.ville }} ·
+                  {{ adherent.categorie?.nom ?? 'sans catégorie' }}
+                </span>
               </span>
-              <button class="bouton bouton--danger" type="button" (click)="supprimerAdherent(adherent)">
+              <button
+                class="bouton bouton--danger"
+                type="button"
+                (click)="supprimerAdherent(adherent)"
+              >
                 Supprimer
               </button>
             </li>
-          } @empty { <li class="page-texte">Aucun adhérent.</li> }
+          } @empty {
+            <li class="page-texte">Aucun adhérent.</li>
+          }
         </ul>
       }
 
@@ -115,7 +171,9 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
         </select>
         <select name="typeAdhesion" [(ngModel)]="adhesion.typeAdhesionId" required>
           <option value="">Type</option>
-          @for (type of types(); track type.id) { <option [value]="type.id">{{ type.nom }}</option> }
+          @for (type of types(); track type.id) {
+            <option [value]="type.id">{{ type.nom }}</option>
+          }
         </select>
         <select name="saisonAdhesion" [(ngModel)]="adhesion.saisonId" required>
           <option value="">Saison</option>
@@ -123,12 +181,22 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
             <option [value]="saison.id">{{ saison.nom }}</option>
           }
         </select>
+        <input name="adhesionDebut" type="date" [(ngModel)]="adhesion.dateDebut" />
+        <input name="adhesionFin" type="date" [(ngModel)]="adhesion.dateFin" />
         <input name="payeeLe" type="date" [(ngModel)]="adhesion.payeeLe" />
+        <select name="statutAdhesion" [(ngModel)]="adhesion.statut">
+          <option value="active">Active</option>
+          <option value="en_attente">En attente</option>
+          <option value="expiree">Expirée</option>
+          <option value="annulee">Annulée</option>
+        </select>
         <button class="bouton" type="submit">Enregistrer</button>
       </form>
       @if (chargement()) {
         <ul class="liste" aria-hidden="true">
-          @for (n of [1, 2, 3]; track n) { <app-skeleton-ligne [avecAction]="false" largeurTitre="40%" largeurDetail="60%" /> }
+          @for (n of [1, 2, 3]; track n) {
+            <app-skeleton-ligne [avecAction]="false" largeurTitre="40%" largeurDetail="60%" />
+          }
         </ul>
       } @else {
         <ul class="liste">
@@ -136,10 +204,16 @@ import { SkeletonLigne } from '../../layout/skeleton/skeleton';
             <li class="ligne">
               <span class="ligne__texte">
                 <strong>{{ item.adherent?.prenom }} {{ item.adherent?.nom }}</strong>
-                <span>{{ item.saison.nom }} · {{ item.typeAdhesion.nom }} · {{ item.montant ?? item.typeAdhesion.montant }} €</span>
+                <span>
+                  {{ item.saison.nom }} · {{ item.typeAdhesion.nom }} ·
+                  {{ item.montant ?? item.typeAdhesion.montant }} € ·
+                  {{ item.statut }}
+                </span>
               </span>
             </li>
-          } @empty { <li class="page-texte">Aucune adhésion.</li> }
+          } @empty {
+            <li class="page-texte">Aucune adhésion.</li>
+          }
         </ul>
       }
     </section>
@@ -155,7 +229,15 @@ export class GestionAdherents extends GestionPage {
   protected nouvelAdherent = this.adherentVide();
   protected nouvelleCategorie = '';
   protected nouveauType = { nom: '', montant: 0 };
-  protected adhesion = { adherentId: '', typeAdhesionId: '', saisonId: '', payeeLe: '' };
+  protected adhesion = {
+    adherentId: '',
+    typeAdhesionId: '',
+    saisonId: '',
+    dateDebut: '',
+    dateFin: '',
+    payeeLe: '',
+    statut: 'active' as 'en_attente' | 'active' | 'expiree' | 'annulee',
+  };
 
   constructor() {
     super();
@@ -219,15 +301,31 @@ export class GestionAdherents extends GestionPage {
   protected async creerAdhesion(): Promise<void> {
     await this.lancer(async () => {
       await this.service.creerAdhesion({
-        ...this.adhesion,
+        adherentId: this.adhesion.adherentId,
+        typeAdhesionId: this.adhesion.typeAdhesionId,
+        saisonId: this.adhesion.saisonId,
+        dateDebut: this.adhesion.dateDebut || null,
+        dateFin: this.adhesion.dateFin || null,
         payeeLe: this.adhesion.payeeLe || null,
+        statut: this.adhesion.statut,
       });
-      this.adhesion = { adherentId: '', typeAdhesionId: '', saisonId: '', payeeLe: '' };
+      this.adhesion = {
+        adherentId: '',
+        typeAdhesionId: '',
+        saisonId: '',
+        dateDebut: '',
+        dateFin: '',
+        payeeLe: '',
+        statut: 'active',
+      };
     }, 'Adhésion enregistrée.');
   }
 
   private adherentVide() {
     return {
+      type: 'physique' as 'physique' | 'morale',
+      civilite: '',
+      raisonSociale: '',
       nom: '',
       prenom: '',
       email: '',

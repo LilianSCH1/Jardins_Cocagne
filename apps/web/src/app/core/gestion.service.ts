@@ -7,6 +7,9 @@ export interface JardinReglages {
   id: string;
   slug: string;
   nom: string;
+  raisonSociale: string | null;
+  siegeSocial: string | null;
+  adresseGestion: string | null;
   adresse: string | null;
   codePostal: string;
   ville: string;
@@ -14,12 +17,16 @@ export interface JardinReglages {
   logoUrl: string | null;
   email: string | null;
   telephone: string | null;
+  contact: string | null;
+  siteWeb: string | null;
   iban: string | null;
+  bic: string | null;
   ics: string | null;
   soumisTva: boolean;
   periodeAdhesion: 'annee_civile' | 'avril_mars';
   dateCharniere: string | null;
   tarifTrimestriel: number | null;
+  partReseau: number | null;
 }
 export interface Saison {
   id: string;
@@ -30,7 +37,11 @@ export interface Saison {
 export interface Fermeture {
   id: string;
   date: string;
+  dateDebut: string;
+  dateFin: string;
+  type: 'ferie' | 'fermeture' | 'exceptionnelle';
   motif: string;
+  decalages: { tourneeId: string; dateReport: string }[];
 }
 export interface JourFerie {
   date: string;
@@ -38,13 +49,22 @@ export interface JourFerie {
 }
 export interface AdherentResume {
   id: string;
+  type: 'physique' | 'morale';
+  civilite: string | null;
+  raisonSociale: string | null;
   nom: string;
   prenom: string;
   email: string | null;
   telephone: string | null;
+  telephone2: string | null;
+  telephone3: string | null;
   adresse: string | null;
   codePostal: string;
   ville: string;
+  profession: string | null;
+  dateNaissance: string | null;
+  commentaire: string | null;
+  dispenseAdhesion: boolean;
   categorie: { id: string; nom: string } | null;
 }
 export interface Categorie {
@@ -58,6 +78,9 @@ export interface TypeAdhesion {
 }
 export interface Adhesion {
   id: string;
+  dateDebut: string | null;
+  dateFin: string | null;
+  statut: 'en_attente' | 'active' | 'expiree' | 'annulee';
   payeeLe: string | null;
   montant: number | null;
   saison: { id: string; nom: string; debut?: string; fin?: string };
@@ -67,7 +90,12 @@ export interface Adhesion {
 export interface Produit {
   id: string;
   nom: string;
+  unite: string;
   prix: number;
+  marge: number | null;
+  type: 'elementaire' | 'lot' | 'non_alimentaire';
+  description: string | null;
+  photoUrl: string | null;
   actif: boolean;
 }
 export interface Depot {
@@ -81,9 +109,18 @@ export interface Depot {
   capacite: number | null;
   actif: boolean;
   categorie: 'ouvert' | 'reserve' | 'professionnel';
+  categorieClientId: string | null;
+  texteReserve: string | null;
+  email: string | null;
+  siteWeb: string | null;
   photoUrl: string | null;
+  presentation: string | null;
+  commentaire: string | null;
   referent: string | null;
+  referentEmail: string | null;
+  referentTelephone: string | null;
   telephone: string | null;
+  creneauLivraison: string | null;
   horaires: string | null;
   occupation: number;
   complet: boolean;
@@ -100,11 +137,12 @@ export interface Tournee {
 }
 export interface Abonnement {
   id: string;
-  frequence: 'hebdomadaire' | 'quinzaine';
+  frequence: 'hebdomadaire' | 'quinzaine' | 'mensuelle';
   debut: string;
   fin: string | null;
   nombreLivraisons: number;
   parite: number | null;
+  semaineDuMois: number | null;
   statut: 'actif' | 'suspendu' | 'termine';
   adherent: { id: string; nom: string; prenom: string };
   produit: { id: string; nom: string; prix: number };
@@ -125,7 +163,13 @@ export interface Livraison {
   };
 }
 export interface FeuilleRoute {
-  tournee: { id: string; nom: string; nomCourt: string | null; couleur: string; jourSemaine: number };
+  tournee: {
+    id: string;
+    nom: string;
+    nomCourt: string | null;
+    couleur: string;
+    jourSemaine: number;
+  };
   date: string;
   arrets: {
     ordre: number;
@@ -144,7 +188,12 @@ export interface FeuilleRoute {
 export class GestionService {
   private readonly http = inject(HttpClient);
 
-  reglages(): Promise<{ jardin: JardinReglages; saisons: Saison[]; fermetures: Fermeture[]; joursFeries: JourFerie[] }> {
+  reglages(): Promise<{
+    jardin: JardinReglages;
+    saisons: Saison[];
+    fermetures: Fermeture[];
+    joursFeries: JourFerie[];
+  }> {
     return this.lire('/api/v1/reglages');
   }
   majJardin(donnees: Record<string, unknown>): Promise<JardinReglages> {
@@ -235,7 +284,18 @@ export class GestionService {
     return this.ecrire('put', `/api/v1/tournees/${id}/arrets`, { depotIds });
   }
 
-  calendrier(id: string): Promise<{ abonnement: { id: string; nombreLivraisons: number; frequence: string; tournee: Tournee | null }; livraisons: Livraison[]; manquantes: number }> {
+  calendrier(
+    id: string,
+  ): Promise<{
+    abonnement: {
+      id: string;
+      nombreLivraisons: number;
+      frequence: string;
+      tournee: Tournee | null;
+    };
+    livraisons: Livraison[];
+    manquantes: number;
+  }> {
     return this.lire(`/api/v1/abonnements/${id}/calendrier`);
   }
   genererCalendrier(id: string): Promise<{ dates: string[]; livraisons: Livraison[] }> {
@@ -257,7 +317,11 @@ export class GestionService {
     );
     return reponse.donnees;
   }
-  private async ecrire<T>(methode: 'post' | 'patch' | 'put', url: string, corps: unknown): Promise<T> {
+  private async ecrire<T>(
+    methode: 'post' | 'patch' | 'put',
+    url: string,
+    corps: unknown,
+  ): Promise<T> {
     const requete =
       methode === 'post'
         ? this.http.post<Reponse<T>>(url, corps)
