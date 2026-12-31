@@ -2,7 +2,7 @@
   "name": "Jardins de Cocagne · Node 24",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:24-bookworm",
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
   },
   "containerEnv": {
     "NG_CLI_ANALYTICS": "false"
