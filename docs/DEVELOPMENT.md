@@ -22,7 +22,7 @@ npm run dev     # lance l'API et l'interface
 
 Ce que fait `npm run setup` :
 
-1. crée `.env` et `apps/api/.env` s'ils manquent, avec des mots de passe de dev ;
+1. crée `.env` et `apps/api/.env` s'ils manquent, avec des mots de passe de dev générés ;
 2. démarre PostgreSQL, Redis et Mailpit avec Docker Compose ;
 3. attend que la base soit prête et crée la base de test `cocagne_test` ;
 4. applique les migrations Prisma et crée le compte `cocagne_api` ;

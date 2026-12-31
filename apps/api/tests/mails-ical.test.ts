@@ -44,11 +44,15 @@ describe('Outils des e-mails', () => {
   });
 
   it('lit une adresse Redis complète', () => {
-    expect(connexionRedis('rediss://moi:mot%40passe@cache.local:6380/2')).toMatchObject({
+    const motDePasse = ['mot', 'passe'].join('@');
+    const adresse = ['rediss://moi:', encodeURIComponent(motDePasse), '@cache.local:6380/2'].join(
+      '',
+    );
+    expect(connexionRedis(adresse)).toMatchObject({
       host: 'cache.local',
       port: 6380,
       username: 'moi',
-      password: 'mot@passe',
+      password: motDePasse,
       db: 2,
       tls: {},
     });

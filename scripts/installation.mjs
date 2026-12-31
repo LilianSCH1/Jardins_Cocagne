@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,15 +8,19 @@ import { fileURLToPath } from 'node:url';
 const racine = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
-/** Valeurs de développement locales, jamais utilisées en production. */
+/** Mot de passe local aléatoire, jamais utilisé en production. */
+function motDePasseDev() {
+  return randomBytes(12).toString('hex');
+}
+
 const PAR_DEFAUT = {
   POSTGRES_DB: 'cocagne',
   POSTGRES_USER: 'cocagne',
-  POSTGRES_PASSWORD: 'devpass',
-  APP_DB_PASSWORD: 'apppass',
+  POSTGRES_PASSWORD: motDePasseDev(),
+  APP_DB_PASSWORD: motDePasseDev(),
   POSTGRES_PORT: '5432',
-  SEED_MOT_DE_PASSE: 'devpass',
-  TEST_MOT_DE_PASSE: 'devpass',
+  SEED_MOT_DE_PASSE: motDePasseDev(),
+  TEST_MOT_DE_PASSE: motDePasseDev(),
 };
 
 function lireEnv(chemin) {
