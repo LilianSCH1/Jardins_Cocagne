@@ -15,6 +15,21 @@ dépôts, tournées et calendrier.
 | Calendrier             | `/abonnements/:id/calendrier`, `/livraisons`                 | Calendrier                    |
 | Documents terrain      | `/tournees/:id/feuille-de-route`                             | PDF liste et feuille de route |
 
+## Alignement avec la modélisation définitive
+
+Le schéma Prisma et l'API suivent maintenant le modèle E/A rendu :
+
+- les rôles et permissions sont en tables (`roles`, `permissions`, `role_permissions`) et
+  un utilisateur peut cumuler plusieurs rôles (`utilisateur_roles`) ;
+- une fermeture est une période (`dateDebut`, `dateFin`, `type`) et un report par tournée
+  peut être enregistré (`decalages_fermetures`, association DÉCALER) ;
+- la fiche jardin, les adhérents (CLIENT), adhésions, produits et dépôts ont leurs
+  attributs complets ;
+- un adhérent peut avoir plusieurs abonnements sur le même produit, la tournée est
+  obligatoire et la fréquence `mensuelle` est gérée (`semaineDuMois`) ;
+- chaque livraison garde le dépôt et la tournée réels (`depotId`, `tourneeId`), ainsi
+  que sa date d'origine et son motif en cas de report.
+
 ## Règles du calendrier
 
 Le calcul est dans `apps/api/src/moteur-calendrier.ts`, sans base de données, donc facile à
@@ -27,7 +42,9 @@ tester :
 - jamais de livraison le samedi ni le dimanche ;
 - en quinzaine, on filtre selon la parité de la semaine ;
 - on s'arrête au nombre de livraisons demandé ; le champ `manquantes` signale si la saison
-  est trop courte.
+  est trop courte ;
+- en fréquence mensuelle, on garde le rang de semaine demandé dans le mois ;
+- un report explicite (`decalages`) remplace la date d'origine par la date de report.
 
 Les jours fériés français viennent de `date-holidays`, avec le Vendredi saint et le
 26 décembre pour l'Alsace-Moselle.
@@ -60,4 +77,5 @@ Puis, en tant que direction (ouvert par défaut) :
 5. Calendrier : générer les livraisons, déplacer une date, télécharger les PDF.
 
 Le test `apps/api/tests/demo-metier.test.ts` rejoue ce parcours automatiquement sur la
-base de test.
+base de test. Les tests `moteur-calendrier.test.ts` et `reglages.test.ts` couvrent aussi
+les fermetures en période, les reports et la fréquence mensuelle.
