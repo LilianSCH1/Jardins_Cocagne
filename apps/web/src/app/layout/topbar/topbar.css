@@ -72,9 +72,6 @@
   align-items: center;
   gap: 0.6rem;
   margin-left: auto;
-}
-
-.topbar__droite {
   pointer-events: auto;
 }
 

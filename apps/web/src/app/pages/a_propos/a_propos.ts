@@ -1,9 +1,11 @@
 import { Component, computed, inject } from '@angular/core';
 
 import { JardinService } from '../../core/jardin.service';
+import { Skeleton } from '../../layout/skeleton/skeleton';
 
 @Component({
   selector: 'app-a_propos',
+  imports: [Skeleton],
   templateUrl: './a_propos.html',
   styleUrl: './a_propos.scss',
 })

@@ -70,9 +70,9 @@ export const routes: Routes = [
   gestion('/gestion/abonnements', 'Abonnements', () =>
     import('./pages/gestion/abonnements').then((module) => module.GestionAbonnements)),
   gestion('/gestion/depots', 'Dépôts', () =>
-    import('./pages/gestion/depots-tournees').then((module) => module.GestionDepotsTournees)),
+    import('./pages/gestion/depots').then((module) => module.GestionDepots)),
   gestion('/gestion/tournees', 'Tournées', () =>
-    import('./pages/gestion/depots-tournees').then((module) => module.GestionDepotsTournees)),
+    import('./pages/gestion/tournees').then((module) => module.GestionTournees)),
   gestion('/gestion/calendrier', 'Calendrier', () =>
     import('./pages/gestion/calendrier').then((module) => module.GestionCalendrier)),
   ecran('/gestion/reglements', 'Règlements'),

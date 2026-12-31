@@ -5,7 +5,6 @@ import { SessionService } from '../../core/session';
 @Component({
   selector: 'app-adherent',
   templateUrl: './adherent.html',
-  styleUrl: './adherent.scss',
 })
 export class Adherent {
   private readonly session = inject(SessionService);
