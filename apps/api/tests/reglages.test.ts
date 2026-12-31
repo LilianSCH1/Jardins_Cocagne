@@ -116,6 +116,49 @@ describe('Réglages du jardin', () => {
     expect(lecture.body.donnees.fermetures[0]).toMatchObject({ date: '2027-05-17' });
   });
 
+  it('gère une fermeture en période et un report de tournée', async () => {
+    const csrf = await jetonCsrf(app);
+    const entetes = { Cookie: `${cookieThaon}; ${csrf.cookie}`, 'X-CSRF-Token': csrf.jeton };
+    const jardin = await admin.jardin.findUniqueOrThrow({ where: { slug: 'thaon' } });
+    const tournee = await admin.tournee.create({
+      data: { jardinId: jardin.id, nom: 'Tournée décalage', jourSemaine: 2 },
+    });
+
+    const creation = await request(app)
+      .post('/api/v1/reglages/fermetures')
+      .set('X-Jardin', 'thaon')
+      .set(entetes)
+      .send({
+        dateDebut: '2027-07-12',
+        dateFin: '2027-07-18',
+        type: 'exceptionnelle',
+        motif: 'Travaux',
+      })
+      .expect(201);
+    expect(creation.body.donnees).toMatchObject({
+      dateDebut: '2027-07-12',
+      dateFin: '2027-07-18',
+      type: 'exceptionnelle',
+    });
+
+    await request(app)
+      .put(`/api/v1/reglages/fermetures/${creation.body.donnees.id}/decalages`)
+      .set('X-Jardin', 'thaon')
+      .set(entetes)
+      .send({ tourneeId: tournee.id, dateReport: '2027-07-20' })
+      .expect(200);
+
+    const lecture = await request(app)
+      .get('/api/v1/reglages')
+      .set('X-Jardin', 'thaon')
+      .set('Cookie', cookieThaon)
+      .expect(200);
+    const fermeture = lecture.body.donnees.fermetures.find(
+      (f: { id: string }) => f.id === creation.body.donnees.id,
+    );
+    expect(fermeture.decalages).toEqual([{ tourneeId: tournee.id, dateReport: '2027-07-20' }]);
+  });
+
   it('isole les réglages entre Thaon et Angers', async () => {
     const cookieAngers = await connexion('direction@angers.test', 'angers');
     const csrfAngers = await jetonCsrf(app, 'angers');

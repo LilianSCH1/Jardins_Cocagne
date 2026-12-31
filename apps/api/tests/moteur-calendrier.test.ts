@@ -59,6 +59,31 @@ describe('Moteur de calendrier', () => {
     expect(new Set(semaines)).toEqual(new Set([1]));
   });
 
+  it('place une livraison par mois avec la semaine du mois demandée', () => {
+    const resultat = placerLivraisons({
+      ...base,
+      nombreLivraisons: 12,
+      frequence: 'mensuelle',
+      semaineDuMois: 2,
+    });
+
+    expect(resultat.dates).toHaveLength(12);
+    expect(resultat.dates[0]).toBe('2027-01-14');
+    expect(resultat.dates[1]).toBe('2027-02-11');
+  });
+
+  it('applique un report explicite de fermeture', () => {
+    const resultat = placerLivraisons({
+      ...base,
+      nombreLivraisons: 20,
+      feries: ['2027-05-06', ...feries2027],
+      decalages: { '2027-05-06': '2027-05-07' },
+    });
+
+    expect(resultat.dates).toContain('2027-05-07');
+    expect(resultat.dates).not.toContain('2027-05-06');
+  });
+
   it('signale les livraisons impossibles avant la fin de saison', () => {
     const resultat = placerLivraisons({ ...base, fin: '2027-02-25', nombreLivraisons: 25 });
 
