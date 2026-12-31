@@ -9,6 +9,8 @@
     "packages/shared"
   ],
   "scripts": {
+    "setup": "node scripts/installation.mjs",
+    "dev": "node scripts/developpement.mjs",
     "start": "npm run start --workspace @cocagne/web",
     "dev:api": "npm run dev --workspace @cocagne/api",
     "build": "npm run build --workspace @cocagne/shared && npm run build --workspace @cocagne/api && npm run build --workspace @cocagne/web",
