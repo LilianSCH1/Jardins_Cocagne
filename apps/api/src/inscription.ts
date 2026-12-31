@@ -161,15 +161,21 @@ export function routesInscription(
         );
       }
 
+      const roleAdherent = await tx.role.findUniqueOrThrow({
+        where: { nom: 'adherent' },
+        select: { id: true },
+      });
       const utilisateur = await tx.utilisateur.create({
         data: {
           jardinId,
           email: donnees.email,
           nom: donnees.nom,
           prenom: donnees.prenom,
-          role: 'adherent',
           motDePasse: empreinte,
         },
+      });
+      await tx.utilisateurRole.create({
+        data: { jardinId, utilisateurId: utilisateur.id, roleId: roleAdherent.id },
       });
       const adherent = await tx.adherent.create({
         data: {
@@ -193,6 +199,8 @@ export function routesInscription(
           adherentId: adherent.id,
           typeAdhesionId: donnees.typeAdhesionId,
           saisonId: saison.id,
+          dateDebut: saison.debut,
+          dateFin: saison.fin,
           montant: await calculerMontant(tx, jardinId, donnees.typeAdhesionId, isoDate(aujourdhui)),
         },
       });
@@ -214,6 +222,8 @@ export function routesInscription(
         data: dates.map((date) => ({
           jardinId,
           abonnementId: abonnement.id,
+          depotId: depot.id,
+          tourneeId: arret.tourneeId,
           date: dateSeule(date),
         })),
       });

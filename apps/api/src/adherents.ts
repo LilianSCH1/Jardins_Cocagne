@@ -15,13 +15,22 @@ import { dateSeule, isoDate } from './outils/dates.js';
 
 const selection = {
   id: true,
+  type: true,
+  civilite: true,
+  raisonSociale: true,
   nom: true,
   prenom: true,
   email: true,
   telephone: true,
+  telephone2: true,
+  telephone3: true,
   adresse: true,
   codePostal: true,
   ville: true,
+  profession: true,
+  dateNaissance: true,
+  commentaire: true,
+  dispenseAdhesion: true,
   creeLe: true,
   categorie: { select: { id: true, nom: true } },
 } as const;
@@ -85,6 +94,7 @@ export function routesAdherents(prisma: PrismaClient): Router {
           jardinId,
           ...donnees,
           email: donnees.email ?? null,
+          dateNaissance: donnees.dateNaissance ? dateSeule(donnees.dateNaissance) : null,
           categorieId: donnees.categorieId ?? null,
         },
         select: selection,
@@ -102,6 +112,12 @@ export function routesAdherents(prisma: PrismaClient): Router {
         data: {
           ...donnees,
           email: donnees.email === undefined ? undefined : (donnees.email ?? null),
+          dateNaissance:
+            donnees.dateNaissance === undefined
+              ? undefined
+              : donnees.dateNaissance
+                ? dateSeule(donnees.dateNaissance)
+                : null,
           categorieId:
             donnees.categorieId === undefined ? undefined : (donnees.categorieId ?? null),
         },
@@ -272,13 +288,23 @@ export function routesAdhesions(prisma: PrismaClient): Router {
           adherentId: donnees.adherentId,
           typeAdhesionId: donnees.typeAdhesionId,
           saisonId: donnees.saisonId,
+          dateDebut: donnees.dateDebut ? dateSeule(donnees.dateDebut) : null,
+          dateFin: donnees.dateFin ? dateSeule(donnees.dateFin) : null,
           payeeLe: donnees.payeeLe ? dateSeule(donnees.payeeLe) : null,
           montant,
+          statut: donnees.statut ?? 'active',
         },
         update: {
           typeAdhesionId: donnees.typeAdhesionId,
+          ...(donnees.dateDebut === undefined
+            ? {}
+            : { dateDebut: donnees.dateDebut ? dateSeule(donnees.dateDebut) : null }),
+          ...(donnees.dateFin === undefined
+            ? {}
+            : { dateFin: donnees.dateFin ? dateSeule(donnees.dateFin) : null }),
           payeeLe: donnees.payeeLe ? dateSeule(donnees.payeeLe) : null,
           montant,
+          ...(donnees.statut === undefined ? {} : { statut: donnees.statut }),
         },
       });
     });
