@@ -116,6 +116,23 @@ export class SessionService {
   /** Vrai quand l'API n'a pas ouvert de session : écrans visibles, mais sans données. */
   readonly apercu = this.apercuInterne.asReadonly();
 
+  /** Initialisation lancée une seule fois au démarrage de l'application. */
+  private initialisation?: Promise<void>;
+
+  /**
+   * Démarre l'initialisation de la session sans bloquer l'affichage de la coquille.
+   * Plusieurs appels partagent la même promesse.
+   */
+  preparer(): Promise<void> {
+    this.initialisation ??= this.charger();
+    return this.initialisation;
+  }
+
+  /** Attend la fin de l'initialisation si elle est en cours, sans la déclencher. */
+  attendre(): Promise<void> {
+    return this.initialisation ?? Promise.resolve();
+  }
+
   /**
    * Au démarrage, reprend la session ouverte, sinon ouvre le rôle choisi dans cet
    * onglet, ou la direction. Ne lève jamais.

@@ -12,14 +12,14 @@ import { SessionService } from './session';
  * est le contrôle réel côté application. Le contrôle qui fait foi reste celui de
  * l'API (proposition technique, page 26).
  */
-export const roleGuard: CanActivateFn = (route) => {
+export const roleGuard: CanActivateFn = async (route) => {
   const roles = route.data['roles'] as readonly Role[] | undefined;
   if (!roles) {
     return true;
   }
 
   const session = inject(SessionService);
-  return roles.includes(session.role())
-    ? true
-    : inject(Router).createUrlTree([session.accueil()]);
+  const router = inject(Router);
+  await session.attendre();
+  return roles.includes(session.role()) ? true : router.createUrlTree([session.accueil()]);
 };

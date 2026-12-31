@@ -24,7 +24,12 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => {
       inject(MatIconRegistry).setDefaultFontSetClass('material-symbols-outlined');
     }),
-    /** Session lue avant le premier écran, pour que les gardes connaissent le rôle. */
-    provideAppInitializer(() => inject(SessionService).charger()),
+    /**
+     * Session chargée en arrière-plan : la coquille et les écrans publics s'affichent
+     * tout de suite, les gardes de route attendent seulement le rôle.
+     */
+    provideAppInitializer(() => {
+      void inject(SessionService).preparer();
+    }),
   ],
 };
