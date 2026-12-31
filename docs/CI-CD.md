@@ -13,15 +13,39 @@ Docker de l'application.
 | Maintenance | `.github/workflows/maintenance.yml` | chaque lundi et lancement manuel                           | audit complet et liste des paquets obsolètes                |
 | Dependabot  | `.github/dependabot.yml`            | chaque lundi                                               | ouvre des PR de mise à jour (npm, Actions, Docker, VS Code) |
 
+## Pourquoi Bun en CI plutôt que npm ?
+
+Les dépendances et les scripts de la CI tournent avec **Bun** parce que
+`bun install --frozen-lockfile` est beaucoup plus rapide que `npm ci` et que les
+scripts (`lint`, `tests`, `build`) démarrent plus vite. Sur ce projet, l'installation
+passe d'environ 13 secondes à moins de 3 secondes.
+
+Quelques précisions pour que ce soit clair :
+
+- Node.js 24 reste installé à côté : Prisma, Angular et certains outils de build en ont
+  besoin.
+- Le développement local et le professeur continuent d'utiliser npm normalement avec
+  `package-lock.json` ; rien ne change pour eux.
+- La CI utilise `bun.lock`, généré depuis `package-lock.json`. Quand on ajoute ou met à
+  jour une dépendance, il faut mettre à jour les deux : `npm install` puis `bun install`,
+  et committer les deux fichiers de verrouillage.
+- `npm audit` reste utilisé : c'est lui qui vérifie les vulnérabilités de production
+  (l'audit bloquant de la CI). Bun sert uniquement à installer et exécuter.
+- Bun n'exécute pas les scripts des workspaces par défaut. La CI lance donc explicitement
+  `packages/shared` et `prisma:generate` juste après l'installation.
+- La version de Bun est fixée à 1.4.2 dans le workflow pour que les exécutions soient
+  reproductibles, et le cache des paquets Bun est conservé entre les exécutions.
+
 ## Intégration continue (CI)
 
 Sur Node.js 24, la CI enchaîne :
 
 1. `npm audit --omit=dev --audit-level=high` pour les vulnérabilités des dépendances de production ;
-2. `npm ci` pour installer exactement les versions du lockfile ;
-3. `npm run lint` et `npm run format:check` ;
-4. les migrations sur une base PostgreSQL vierge, puis les tests API (isolation RLS comprise) et web ;
-5. `npm run build` pour vérifier la compilation de production.
+2. `bun install --frozen-lockfile` pour installer exactement les versions de `bun.lock` ;
+3. compilation du paquet partagé et génération du client Prisma ;
+4. `bun run lint` et `bun run format:check` ;
+5. les migrations sur une base PostgreSQL vierge, puis les tests API (isolation RLS comprise) et web ;
+6. la compilation de production du partagé, de l'API et de l'interface.
 
 Les branches de fonctionnalité passent par la pull request : elles ne déclenchent plus un
 deuxième passage de CI à chaque push.
