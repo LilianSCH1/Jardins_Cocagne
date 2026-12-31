@@ -1,9 +1,7 @@
-import { inject } from '@angular/core';
-import { Router, type Route, type Routes } from '@angular/router';
+import { type Route, type Routes } from '@angular/router';
 
 import { rolesAutorises } from './core/navigation';
 import { roleGuard } from './core/role.guard';
-import { SessionService } from './core/session';
 
 /**
  * Écran encore à construire.
@@ -21,6 +19,16 @@ function ecran(chemin: string, titre: string): Route {
   };
 }
 
+function gestion(chemin: string, titre: string, composant: () => Promise<unknown>): Route {
+  return {
+    path: chemin.replace(/^\//, ''),
+    title: `${titre} · Jardins de Cocagne`,
+    canActivate: [roleGuard],
+    data: { titre, roles: rolesAutorises(chemin) },
+    loadComponent: composant as Route['loadComponent'],
+  };
+}
+
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'a_propos' },
 
@@ -28,18 +36,6 @@ export const routes: Routes = [
     path: 'a_propos',
     title: 'À propos · Jardins de Cocagne',
     loadComponent: () => import('./pages/a_propos/a_propos').then((module) => module.APropos),
-  },
-  {
-    path: 'connexion',
-    title: 'Connexion · Jardins de Cocagne',
-    // En démonstration, pas d'écran de connexion : le choix de rôle le remplace.
-    canActivate: [
-      () => {
-        const session = inject(SessionService);
-        return session.estDemo() ? inject(Router).createUrlTree([session.accueil()]) : true;
-      },
-    ],
-    loadComponent: () => import('./pages/connexion/connexion').then((module) => module.Connexion),
   },
   {
     path: 'carte',
@@ -60,8 +56,7 @@ export const routes: Routes = [
   {
     path: 'calendrier',
     title: 'Mes livraisons · Jardins de Cocagne',
-    loadComponent: () =>
-      import('./pages/calendrier/calendrier').then((module) => module.Calendrier),
+    loadComponent: () => import('./pages/calendrier/calendrier').then((module) => module.Calendrier),
   },
   {
     path: 'panier',
@@ -70,13 +65,19 @@ export const routes: Routes = [
   },
 
   ecran('/gestion', 'Accueil'),
-  ecran('/gestion/adherents', 'Adhérents'),
-  ecran('/gestion/abonnements', 'Abonnements'),
-  ecran('/gestion/depots', 'Dépôts'),
-  ecran('/gestion/tournees', 'Tournées'),
-  ecran('/gestion/calendrier', 'Calendrier'),
+  gestion('/gestion/adherents', 'Adhérents', () =>
+    import('./pages/gestion/adherents').then((module) => module.GestionAdherents)),
+  gestion('/gestion/abonnements', 'Abonnements', () =>
+    import('./pages/gestion/abonnements').then((module) => module.GestionAbonnements)),
+  gestion('/gestion/depots', 'Dépôts', () =>
+    import('./pages/gestion/depots').then((module) => module.GestionDepots)),
+  gestion('/gestion/tournees', 'Tournées', () =>
+    import('./pages/gestion/tournees').then((module) => module.GestionTournees)),
+  gestion('/gestion/calendrier', 'Calendrier', () =>
+    import('./pages/gestion/calendrier').then((module) => module.GestionCalendrier)),
   ecran('/gestion/reglements', 'Règlements'),
-  ecran('/gestion/reglages', 'Réglages'),
+  gestion('/gestion/reglages', 'Réglages', () =>
+    import('./pages/gestion/reglages').then((module) => module.Reglages)),
   ecran('/tournee', 'Ma tournée'),
   ecran('/factures', 'Mes factures'),
   ecran('/api', 'Documentation API'),

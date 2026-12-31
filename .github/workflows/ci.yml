@@ -7,10 +7,6 @@ on:
     branches:
       - main
       - dev
-      - 'feature/**'
-      - 'fix/**'
-      - 'hotfix/**'
-      - 'chore/**'
   pull_request:
   merge_group:
   schedule:
@@ -61,24 +57,38 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: package-lock.json
+      - name: 🥟 Installer Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
       - name: 🔒 Auditer les dépendances de production
         run: npm audit --omit=dev --audit-level=high
-      - name: 📦 Installer les dépendances
-        run: npm ci --no-audit --no-fund
+      - name: 💾 Mettre en cache les paquets Bun
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - name: 📦 Installer les dépendances avec Bun
+        run: bun install --frozen-lockfile
+      - name: 🏗️ Préparer le contrat partagé et le client Prisma
+        # Bun n'exécute pas les scripts des workspaces par défaut : on les lance ici.
+        run: |
+          bun run --cwd packages/shared build
+          bun run --cwd apps/api prisma:generate
       - name: 🔎 Lint
-        run: npm run lint
+        run: bun run lint
       - name: 🎨 Vérifier le formatage de l'infrastructure
-        run: npm run format:check
+        run: bun run format:check
       - name: 🐘 Appliquer les migrations sur une base vierge
-        run: npm run db:migrer --workspace @cocagne/api
-      - name: 🛡️ Tester l'isolation des jardins (RLS)
-        working-directory: apps/api
-        run: npx vitest run tests/isolation.test.ts
-      - name: 🧪 Tests de l'API (PostgreSQL)
-        run: npm run test:ci --workspace @cocagne/api
+        run: bun run --cwd apps/api db:migrer
+      - name: 🧪 Tests de l'API (PostgreSQL, dont l'isolation RLS)
+        run: bun run --cwd apps/api test:ci
       - name: 🧪 Tests de l'interface
-        run: npm run test:ci --workspace @cocagne/web
+        run: bun run --cwd apps/web test:ci
       - name: 🏗️ Compiler le paquet partagé, l'API et l'interface
-        run: npm run build
+        run: |
+          bun run --cwd packages/shared build
+          bun run --cwd apps/api build
+          bun run --cwd apps/web build

@@ -8,9 +8,6 @@ import { SessionService } from './session';
 /**
  * Réserve un écran aux rôles portés par les données de route.
  *
- * En démonstration (rendus 15 à 17), aucun écran n'est bloqué : si le rôle actif ne
- * suffit pas, la garde ouvre sans mot de passe un rôle autorisé et laisse passer.
- *
  * Le menu masque les entrées interdites, mais masquer ne protège pas : cette garde
  * est le contrôle réel côté application. Le contrôle qui fait foi reste celui de
  * l'API (proposition technique, page 26).
@@ -22,8 +19,7 @@ export const roleGuard: CanActivateFn = async (route) => {
   }
 
   const session = inject(SessionService);
-  const routeur = inject(Router);
-  if (roles.includes(session.role())) return true;
-  if (session.estDemo() && (await session.essayerPour(roles))) return true;
-  return routeur.createUrlTree([session.accueil()]);
+  const router = inject(Router);
+  await session.attendre();
+  return roles.includes(session.role()) ? true : router.createUrlTree([session.accueil()]);
 };

@@ -7,7 +7,6 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
 import { SessionService, type Role, type Utilisateur } from './core/session';
-import { Placeholder } from './pages/placeholder';
 
 function utilisateur(role: Exclude<Role, 'visiteur'>): Utilisateur {
   return {
@@ -16,6 +15,7 @@ function utilisateur(role: Exclude<Role, 'visiteur'>): Utilisateur {
     nom: 'Test',
     prenom: role === 'adherent' ? 'Claire' : role === 'direction' ? 'Marie' : 'Camille',
     role,
+    roles: [role],
     jardin: { slug: 'thaon', nom: 'Jardin de Cocagne de Thaon-les-Vosges' },
   };
 }
@@ -61,9 +61,8 @@ describe('App', () => {
     const vue = await afficher('visiteur');
 
     expect(vue.querySelector('.topbar__marque')?.textContent).toContain('Jardins de Cocagne');
-    const connexion = vue.querySelector<HTMLAnchorElement>('a.topbar__connexion');
-    expect(connexion?.textContent).toContain('Se connecter');
-    expect(connexion?.getAttribute('href')).toBe('/connexion');
+    expect(vue.querySelector('.topbar__compte-nom')?.textContent).toContain('Visiteur');
+    expect(vue.textContent).not.toContain('Se connecter');
   });
 
   it.each<Role>([
@@ -238,7 +237,11 @@ describe('roleGuard', () => {
     ouvrir('direction');
     const harnais = await RouterTestingHarness.create();
 
-    await harnais.navigateByUrl('/gestion/reglages', Placeholder);
+    await harnais.navigateByUrl('/gestion/reglages');
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/reglages')
+      .flush({ donnees: { jardin: {}, saisons: [], fermetures: [], joursFeries: [] } });
+    harnais.detectChanges();
 
     expect(TestBed.inject(Router).url).toBe('/gestion/reglages');
     expect(harnais.routeNativeElement?.textContent).toContain('Réglages');
@@ -254,73 +257,12 @@ describe('roleGuard', () => {
   });
 });
 
-describe('Connexion', () => {
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      providers: [
-        provideRouter(routes, withComponentInputBinding()),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-      ],
-    }).compileComponents();
-  });
+describe("Changement d'utilisateur", () => {
+  const tour = () => new Promise((fin) => setTimeout(fin));
+  const erreur = { status: 401, statusText: 'Unauthorized' };
+  let session: SessionService;
+  let http: HttpTestingController;
 
-  async function remplir(email: string, motDePasse: string) {
-    const harnais = await RouterTestingHarness.create();
-    await harnais.navigateByUrl('/connexion');
-    const vue = harnais.routeNativeElement!;
-    const champ = (selecteur: string) => vue.querySelector<HTMLInputElement>(selecteur)!;
-    champ('input[type="email"]').value = email;
-    champ('input[type="email"]').dispatchEvent(new Event('input'));
-    champ('input[autocomplete="current-password"]').value = motDePasse;
-    champ('input[autocomplete="current-password"]').dispatchEvent(new Event('input'));
-    vue.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-    return harnais;
-  }
-
-  it("ouvre la session renvoyée par l'API et mène à l'accueil du rôle", async () => {
-    const harnais = await remplir('direction@thaon.test', 'secret');
-
-    const requete = TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/connexion');
-    expect(requete.request.body).toEqual({ email: 'direction@thaon.test', motDePasse: 'secret' });
-    requete.flush({ donnees: utilisateur('direction') });
-    await harnais.fixture.whenStable();
-
-    expect(TestBed.inject(SessionService).role()).toBe('direction');
-    expect(TestBed.inject(Router).url).toBe('/gestion');
-  });
-
-  it("affiche le message d'erreur de l'API", async () => {
-    const harnais = await remplir('direction@thaon.test', 'faux');
-
-    TestBed.inject(HttpTestingController)
-      .expectOne('/api/v1/auth/connexion')
-      .flush(
-        {
-          erreur: {
-            code: 'identifiants_invalides',
-            message: 'Adresse e-mail ou mot de passe incorrect.',
-          },
-        },
-        { status: 401, statusText: 'Unauthorized' },
-      );
-    await harnais.fixture.whenStable();
-    harnais.detectChanges();
-
-    expect(harnais.routeNativeElement?.querySelector('[role="alert"]')?.textContent).toContain(
-      'Adresse e-mail ou mot de passe incorrect.',
-    );
-    expect(TestBed.inject(SessionService).estConnecte()).toBe(false);
-  });
-
-  it("n'appelle pas l'API si le formulaire est incomplet", async () => {
-    await remplir('', '');
-
-    TestBed.inject(HttpTestingController).expectNone('/api/v1/auth/connexion');
-  });
-});
-
-describe('Accès de démonstration', () => {
   beforeEach(async () => {
     sessionStorage.clear();
     await TestBed.configureTestingModule({
@@ -331,109 +273,102 @@ describe('Accès de démonstration', () => {
         provideHttpClientTesting(),
       ],
     }).compileComponents();
+    session = TestBed.inject(SessionService);
+    http = TestBed.inject(HttpTestingController);
   });
+  afterEach(() => sessionStorage.clear());
 
-  const tousLesRoles = ['direction', 'salarie', 'benevole', 'livreur', 'adherent'];
-
-  /** Démarre la session comme au lancement, l'API répondant `demo` sur /auth/demo. */
-  async function demarrer(demo: boolean): Promise<SessionService> {
-    const session = TestBed.inject(SessionService);
-    const http = TestBed.inject(HttpTestingController);
-    const chargement = session.charger();
-    http
-      .expectOne('/api/v1/auth/moi')
-      .flush({ erreur: { code: 'non_connecte', message: '' } }, { status: 401, statusText: '' });
-    const roles = http.expectOne('/api/v1/auth/demo');
-    if (demo) roles.flush({ donnees: { roles: tousLesRoles } });
-    else roles.flush({}, { status: 404, statusText: 'Not Found' });
-    await Promise.resolve();
-    await new Promise((fin) => setTimeout(fin));
-    if (demo) {
-      const ouverture = http.expectOne('/api/v1/auth/demo');
-      expect(ouverture.request.method).toBe('POST');
-      expect(ouverture.request.body).toEqual({ role: 'direction' });
-      ouverture.flush({ donnees: utilisateur('direction') });
-    }
-    await chargement;
-    return session;
+  function repondreDemo(role: Exclude<Role, 'visiteur'>): void {
+    const requete = http.expectOne('/api/v1/auth/demo');
+    expect(requete.request.body).toEqual({ role });
+    requete.flush({ donnees: utilisateur(role) });
   }
 
-  it("ouvre d'office la session de la direction, sans écran de connexion", async () => {
-    const session = await demarrer(true);
+  it("ouvre d'office la direction, sans écran de connexion", async () => {
+    const chargement = session.charger();
+    http.expectOne('/api/v1/auth/moi').flush({}, erreur);
+    await tour();
+    repondreDemo('direction');
+    await chargement;
 
     expect(session.role()).toBe('direction');
-    expect(session.rolesDemo()).toEqual(['visiteur', ...tousLesRoles]);
+    expect(session.apercu()).toBe(false);
   });
 
-  it("reste un visiteur ordinaire quand l'API n'a pas la démonstration", async () => {
-    const session = await demarrer(false);
+  it('reprend la session déjà ouverte', async () => {
+    const chargement = session.charger();
+    http.expectOne('/api/v1/auth/moi').flush({ donnees: utilisateur('livreur') });
+    await chargement;
 
-    expect(session.role()).toBe('visiteur');
-    expect(session.estDemo()).toBe(false);
-    TestBed.inject(HttpTestingController).expectNone('/api/v1/auth/demo');
-  });
-
-  it('remplace « Se connecter » par le choix du rôle', async () => {
-    const session = await demarrer(true);
-    session.ouvrir(null);
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    const vue = fixture.nativeElement as HTMLElement;
-
-    expect(vue.querySelector('a.topbar__connexion')).toBeNull();
-    expect(vue.querySelector('button.topbar__connexion')?.textContent).toContain(
-      'Voir en tant que',
-    );
-  });
-
-  it('passe au livreur sans mot de passe', async () => {
-    const session = await demarrer(true);
-
-    const passage = session.essayer('livreur');
-    const requete = TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/demo');
-    expect(requete.request.body).toEqual({ role: 'livreur' });
-    requete.flush({ donnees: utilisateur('livreur') });
-
-    expect(await passage).toBe(true);
+    http.expectNone('/api/v1/auth/demo');
     expect(session.role()).toBe('livreur');
   });
 
-  it('ouvre directement un écran réservé, en passant au rôle autorisé', async () => {
-    const session = await demarrer(true);
-    session.ouvrir(utilisateur('adherent'));
-    const harnais = await RouterTestingHarness.create();
-
-    const navigation = harnais.navigateByUrl('/gestion/reglages');
-    await new Promise((fin) => setTimeout(fin));
-    const requete = TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/demo');
-    expect(requete.request.body).toEqual({ role: 'direction' });
-    requete.flush({ donnees: utilisateur('direction') });
-    await navigation;
-
-    expect(TestBed.inject(Router).url).toBe('/gestion/reglages');
-  });
-
-  it("garde le choix du rôle quand l'API ne répond pas, sans « Se connecter »", async () => {
-    const session = TestBed.inject(SessionService);
-    const http = TestBed.inject(HttpTestingController);
+  it('reste visiteur après un rechargement si on l’a choisi', async () => {
+    sessionStorage.setItem('cocagne-role', 'visiteur');
     const chargement = session.charger();
-    http.expectOne('/api/v1/auth/moi').error(new ProgressEvent('error'));
-    http.expectOne('/api/v1/auth/demo').error(new ProgressEvent('error'));
+    http.expectOne('/api/v1/auth/deconnexion').flush(null);
     await chargement;
 
-    expect(session.serveurInjoignable()).toBe(true);
-    expect(session.estDemo()).toBe(true);
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    expect((fixture.nativeElement as HTMLElement).querySelector('a.topbar__connexion')).toBeNull();
+    expect(session.role()).toBe('visiteur');
   });
 
-  it("n'affiche pas l'écran de connexion", async () => {
-    await demarrer(true);
-    const harnais = await RouterTestingHarness.create();
+  it("change quand même d'utilisateur si l'API refuse ou ne répond pas", async () => {
+    const changement = session.changer('salarie');
+    http.expectOne('/api/v1/auth/demo').error(new ProgressEvent('error'));
+    await changement;
 
+    expect(session.role()).toBe('salarie');
+    expect(session.apercu()).toBe(true);
+
+    const retour = session.changer('visiteur');
+    http.expectOne('/api/v1/auth/deconnexion').error(new ProgressEvent('error'));
+    await retour;
+    expect(session.role()).toBe('visiteur');
+  });
+
+  it('ferme la session précédente pour un rôle sans compte', async () => {
+    session.ouvrir(utilisateur('direction'));
+    const changement = session.changer('partenaire');
+    http.expectOne('/api/v1/auth/deconnexion').flush(null);
+    await changement;
+
+    expect(session.role()).toBe('partenaire');
+    expect(session.apercu()).toBe(true);
+  });
+
+  it("propose tous les utilisateurs dans le menu et ouvre l'accueil du rôle choisi", async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('.topbar__compte')!
+      .click();
+    await fixture.whenStable();
+
+    const choix = [...document.querySelectorAll<HTMLButtonElement>('.compte-role')];
+    expect(choix.map((b) => b.querySelector('.mat-mdc-menu-item-text span')?.textContent)).toEqual([
+      'Visiteur',
+      'Adhérent',
+      'Livreur',
+      'Bénévole',
+      'Salarié',
+      'Direction',
+      'Réseau Cocagne',
+      'Partenaire',
+    ]);
+
+    choix[2]!.click();
+    repondreDemo('livreur');
+    await tour();
+    await fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/tournee');
+  });
+
+  it("n'a plus de page de connexion", async () => {
+    ouvrir('visiteur');
+    const harnais = await RouterTestingHarness.create();
     await harnais.navigateByUrl('/connexion');
 
-    expect(TestBed.inject(Router).url).toBe('/gestion');
+    expect(TestBed.inject(Router).url).toBe('/a_propos');
   });
 });

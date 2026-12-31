@@ -37,4 +37,9 @@ export default tseslint.config(
     files: ['apps/api/prisma/seed.ts'],
     rules: { 'no-console': 'off' },
   },
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { globals: globals.node },
+    rules: { 'no-console': 'off' },
+  },
 );

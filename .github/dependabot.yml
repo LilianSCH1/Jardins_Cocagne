@@ -35,6 +35,21 @@ updates:
         update-types:
           - minor
           - patch
+      types:
+        patterns:
+          - '@types/*'
+        update-types:
+          - minor
+          - patch
+      lint:
+        patterns:
+          - eslint
+          - '@eslint/js'
+          - typescript-eslint
+          - globals
+        update-types:
+          - minor
+          - patch
   - package-ecosystem: github-actions
     directory: /
     schedule:

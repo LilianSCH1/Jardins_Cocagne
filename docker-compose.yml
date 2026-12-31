@@ -66,11 +66,15 @@ services:
       DATABASE_URL: postgresql://cocagne_api:${APP_DB_PASSWORD}@base:5432/${POSTGRES_DB:-cocagne}
       # Sans sous-domaine en local, toutes les requêtes visent Thaon.
       JARDIN_PAR_DEFAUT: ${JARDIN_PAR_DEFAUT:-thaon}
-      # Rendus notés : chaque rôle s'ouvre sans mot de passe. Mettre false hors démonstration.
-      ACCES_DEMO: ${ACCES_DEMO:-true}
+      # Rendus notés : true dans .env ouvre chaque rôle sans mot de passe. Fermé par défaut.
+      ACCES_DEMO: ${ACCES_DEMO:-false}
+      # File des e-mails : l'API y dépose, le travailleur envoie.
+      REDIS_URL: redis://cache:6379
     depends_on:
       migrations:
         condition: service_completed_successfully
+      cache:
+        condition: service_healthy
     read_only: true
     tmpfs:
       - /tmp:mode=1777,size=64m
@@ -78,6 +82,42 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+  # Envoi des e-mails (BullMQ) : relances en cas d'échec, hors des requêtes HTTP.
+  travailleur:
+    image: ghcr.io/liliansch1/jardins_cocagne-api:local
+    command: ['node', 'dist/travailleur.js']
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://cocagne_api:${APP_DB_PASSWORD}@base:5432/${POSTGRES_DB:-cocagne}
+      REDIS_URL: redis://cache:6379
+      # En production : le relais SMTP de l'hébergeur (variable SMTP_URL du .env).
+      SMTP_URL: ${SMTP_URL:-smtp://courrier:1025}
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      cache:
+        condition: service_healthy
+    # L'image porte la sonde HTTP de l'API, sans objet ici.
+    healthcheck:
+      disable: true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Boîte de réception de développement : aucun e-mail ne part réellement.
+  # Interface : http://localhost:8025
+  courrier:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8025:8025'
+      - '127.0.0.1:1025:1025'
 
   web:
     build:

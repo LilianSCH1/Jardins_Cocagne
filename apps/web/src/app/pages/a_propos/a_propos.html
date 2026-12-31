@@ -1,12 +1,19 @@
 <section class="page">
-  <div>
-    <h1>À propos</h1>
-    @if (jardin(); as j) {
-      <p class="a-propos__jardin">{{ j.nom }} · {{ j.ville }}</p>
-    } @else if (etat() === 'erreur') {
-      <p class="a-propos__erreur" role="alert">Le serveur ne répond pas pour le moment.</p>
-    } @else {
-      <p class="a-propos__chargement">Chargement du jardin…</p>
-    }
-  </div>
+  <p class="page-surtitre">Le réseau</p>
+  <h1 class="page-titre">À propos</h1>
+  @if (jardin(); as j) {
+    <div class="ligne a-propos__fiche">
+      <span class="ligne__texte">
+        <strong>{{ j.nom }} · {{ j.ville }}</strong>
+        <span>Code postal {{ j.codePostal }}</span>
+      </span>
+    </div>
+  } @else if (etat() === 'erreur') {
+    <p class="a-propos__erreur" role="alert">Le serveur ne répond pas pour le moment.</p>
+  } @else {
+    <div class="a-propos__chargement" role="status" aria-label="Chargement du jardin">
+      <app-skeleton largeur="65%" hauteur="1rem" />
+      <app-skeleton largeur="40%" hauteur="0.8rem" />
+    </div>
+  }
 </section>

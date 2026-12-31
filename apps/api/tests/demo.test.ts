@@ -2,6 +2,7 @@ import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { NOM_COOKIE } from '../src/auth.js';
+import { jetonCsrf } from './csrf.js';
 import { admin, appDeTest, preparerJeu, prismaApi } from './jeu-de-test.js';
 
 const sansDemo = appDeTest();
@@ -18,9 +19,11 @@ function cookieDe(reponse: request.Response): string {
 describe('Accès de démonstration', () => {
   it("n'existe pas tant qu'il n'est pas activé", async () => {
     await request(sansDemo).get('/api/v1/auth/demo').set('X-Jardin', 'thaon').expect(404);
+    const { jeton, cookie } = await jetonCsrf(sansDemo);
     await request(sansDemo)
       .post('/api/v1/auth/demo')
       .set('X-Jardin', 'thaon')
+      .set({ Cookie: cookie, 'X-CSRF-Token': jeton })
       .send({ role: 'direction' })
       .expect(404);
     expect(await admin.session.count()).toBe(0);

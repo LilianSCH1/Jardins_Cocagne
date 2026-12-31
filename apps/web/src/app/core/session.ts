@@ -1,13 +1,7 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type {
-  Reponse,
-  ReponseErreur,
-  RoleApi,
-  RolesDemo,
-  UtilisateurConnecte,
-} from '@cocagne/shared';
-import { firstValueFrom } from 'rxjs';
+import type { Reponse, UtilisateurConnecte } from '@cocagne/shared';
+import { firstValueFrom, timeout, type Observable } from 'rxjs';
 
 /**
  * Rôles de la proposition technique, page 14, plus le visiteur non connecté.
@@ -26,8 +20,9 @@ export type Role =
   | 'partenaire';
 
 /** Personne connectée, vue par l'interface. */
-export interface Utilisateur extends Omit<UtilisateurConnecte, 'role'> {
+export interface Utilisateur extends Omit<UtilisateurConnecte, 'role' | 'roles'> {
   readonly role: Exclude<Role, 'visiteur'>;
+  readonly roles?: readonly Exclude<Role, 'visiteur'>[];
 }
 
 const LIBELLES: Readonly<Record<Role, string>> = {
@@ -52,30 +47,31 @@ const ACCUEILS: Readonly<Record<Role, string>> = {
   partenaire: '/api',
 };
 
-/** Rôle ouvert d'office en démonstration : celui qui voit le plus d'écrans. */
-const ROLE_DEMO_PAR_DEFAUT: RoleApi = 'direction';
-/** Retenu le temps de l'onglet : la personne a choisi de rester visiteur. */
-const CLE_VISITEUR = 'cocagne-demo-visiteur';
-/**
- * Rôles proposés quand l'API ne répond pas : la démonstration reste affichée plutôt
- * qu'un « Se connecter » qui ne mènerait nulle part (rendus 15 à 17, sans connexion).
- */
-const ROLES_DEMO_HORS_LIGNE: readonly Role[] = [
-  'direction',
-  'salarie',
-  'benevole',
-  'livreur',
+/** Utilisateurs proposés par le menu du compte, du plus simple au plus complet. */
+export const ROLES_A_VISITER: readonly Role[] = [
+  'visiteur',
   'adherent',
+  'livreur',
+  'benevole',
+  'salarie',
+  'direction',
+  'reseau',
+  'partenaire',
 ];
 
-/** Libellé d'un rôle, par exemple « bénévole ». */
-export function libelleRole(role: Role): string {
-  return LIBELLES[role];
-}
+/** Rôle ouvert à l'arrivée : celui qui voit le plus d'écrans. */
+const ROLE_PAR_DEFAUT: Role = 'direction';
+/** Menus sans compte côté serveur : toujours en aperçu. */
+const SANS_COMPTE: readonly Role[] = ['reseau', 'partenaire'];
+/** Rôle choisi, retenu le temps de l'onglet. */
+const CLE_ROLE = 'cocagne-role';
+/** Au-delà, l'API est tenue pour absente : elle ne doit jamais bloquer la visite. */
+const DELAI_API_MS = 5000;
 
-/** Résultat d'une tentative de connexion : rien en cas de succès, sinon le message à afficher. */
-export type ResultatConnexion =
-  { readonly ok: true } | { readonly ok: false; readonly message: string };
+/** Libellé d'un rôle, par exemple « Bénévole ». */
+export function libelleRole(role: Role): string {
+  return LIBELLES[role].charAt(0).toUpperCase() + LIBELLES[role].slice(1);
+}
 
 /**
  * Session de l'interface : la personne connectée, lue dans l'API.
@@ -83,6 +79,10 @@ export type ResultatConnexion =
  * Le cookie de session est httpOnly : l'interface ne le voit jamais et demande à
  * `/api/v1/auth/moi` qui est connecté. Le menu et les gardes ne lisent que ce
  * service ; le contrôle qui fait foi reste celui de l'API.
+ *
+ * Il n'y a pas d'écran de connexion : on passe d'un utilisateur à l'autre avec
+ * `changer`. L'API ouvre alors la session d'un compte fictif ; si elle ne le peut
+ * pas, les écrans s'ouvrent quand même, en aperçu et sans données.
  */
 @Injectable({ providedIn: 'root' })
 export class SessionService {
@@ -109,142 +109,104 @@ export class SessionService {
       : LIBELLES.visiteur;
   });
 
-  /** Écran d'accueil du rôle actif, ouvert après la connexion. */
+  /** Écran d'accueil du rôle actif, ouvert après un changement d'utilisateur. */
   readonly accueil = computed(() => ACCUEILS[this.role()]);
 
-  private readonly rolesDemoInterne = signal<readonly Role[]>([]);
+  private readonly apercuInterne = signal(false);
+
+  /** Vrai quand l'API n'a pas ouvert de session : écrans visibles, mais sans données. */
+  readonly apercu = this.apercuInterne.asReadonly();
+
+  /** Initialisation lancée une seule fois au démarrage de l'application. */
+  private initialisation?: Promise<void>;
 
   /**
-   * Rôles qu'on peut essayer sans mot de passe, visiteur compris ; vide si l'API
-   * n'a pas l'accès de démonstration. L'interface remplace alors la connexion par
-   * un choix de rôle.
+   * Démarre l'initialisation de la session sans bloquer l'affichage de la coquille.
+   * Plusieurs appels partagent la même promesse.
    */
-  readonly rolesDemo = this.rolesDemoInterne.asReadonly();
+  preparer(): Promise<void> {
+    this.initialisation ??= this.charger();
+    return this.initialisation;
+  }
 
-  /** Vrai quand l'accès de démonstration remplace la connexion. */
-  readonly estDemo = computed(() => this.rolesDemo().length > 0);
-
-  private readonly serveurInjoignableInterne = signal(false);
-
-  /** Vrai quand l'API n'a pas répondu au démarrage (non lancée, ou en panne). */
-  readonly serveurInjoignable = this.serveurInjoignableInterne.asReadonly();
+  /** Attend la fin de l'initialisation si elle est en cours, sans la déclencher. */
+  attendre(): Promise<void> {
+    return this.initialisation ?? Promise.resolve();
+  }
 
   /**
-   * Lit la session ouverte, au démarrage de l'application. Ne lève jamais.
-   *
-   * En démonstration, sans session ouverte, ouvre celle de la direction : on arrive
-   * directement dans l'application, sans écran de connexion.
+   * Au démarrage, reprend la session ouverte, sinon ouvre le rôle choisi dans cet
+   * onglet, ou la direction. Ne lève jamais.
    */
   async charger(): Promise<void> {
-    let injoignable = false;
-    const [moi, demo] = await Promise.all([
-      this.lire<Utilisateur>('/api/v1/auth/moi'),
-      this.lire<RolesDemo>('/api/v1/auth/demo', () => (injoignable = true)),
-    ]);
-    this.utilisateurInterne.set(moi ?? null);
-    this.serveurInjoignableInterne.set(injoignable);
-    if (demo) this.rolesDemoInterne.set(['visiteur', ...demo.roles]);
-    else if (injoignable) this.rolesDemoInterne.set(['visiteur', ...ROLES_DEMO_HORS_LIGNE]);
-    else this.rolesDemoInterne.set([]);
-
-    if (!moi && demo?.roles.includes(ROLE_DEMO_PAR_DEFAUT) && !resteVisiteur()) {
-      await this.essayer(ROLE_DEMO_PAR_DEFAUT);
-    }
-  }
-
-  /** Démonstration : passe au rôle choisi, sans mot de passe. Renvoie vrai si c'est fait. */
-  async essayer(role: Role): Promise<boolean> {
-    if (role === 'visiteur') {
-      retenirVisiteur(true);
-      await this.deconnecter().catch(() => undefined);
-      return true;
-    }
-    try {
-      const reponse = await firstValueFrom(
-        this.http.post<Reponse<Utilisateur>>('/api/v1/auth/demo', { role }),
-      );
-      retenirVisiteur(false);
-      this.utilisateurInterne.set(reponse.donnees);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * Démonstration : ouvre un rôle autorisé sur l'écran demandé, pour qu'un lien direct
-   * (par exemple /gestion/depots) s'ouvre sans passer par le choix du rôle.
-   * La direction est préférée quand elle est autorisée. Renvoie vrai si c'est fait.
-   */
-  async essayerPour(roles: readonly Role[]): Promise<boolean> {
-    const possibles = roles.filter(
-      (role) => role !== 'visiteur' && this.rolesDemo().includes(role),
-    );
-    const role = possibles.includes(ROLE_DEMO_PAR_DEFAUT) ? ROLE_DEMO_PAR_DEFAUT : possibles[0];
-    return role ? this.essayer(role) : false;
-  }
-
-  private async lire<T>(url: string, siInjoignable?: () => void): Promise<T | undefined> {
-    try {
-      return (await firstValueFrom(this.http.get<Reponse<T>>(url))).donnees;
-    } catch (erreur) {
-      if (erreur instanceof HttpErrorResponse && (erreur.status === 0 || erreur.status >= 500)) {
-        siInjoignable?.();
+    const choix = roleRetenu();
+    if (choix !== 'visiteur') {
+      const moi = await this.appeler(this.http.get<Reponse<Utilisateur>>('/api/v1/auth/moi'));
+      if (moi && (!choix || choix === moi.donnees.role)) {
+        this.ouvrir(moi.donnees);
+        return;
       }
+    }
+    await this.changer(choix ?? ROLE_PAR_DEFAUT);
+  }
+
+  /** Passe à un autre utilisateur, sans mot de passe. Aboutit toujours, même sans API. */
+  async changer(role: Role): Promise<void> {
+    retenirRole(role);
+    if (role === 'visiteur' || SANS_COMPTE.includes(role)) {
+      // Ferme la session précédente : ses droits ne doivent pas suivre le nouveau rôle.
+      await this.appeler(this.http.post('/api/v1/auth/deconnexion', null));
+      this.ouvrir(role === 'visiteur' ? null : utilisateurApercu(role), role !== 'visiteur');
+      return;
+    }
+    const reponse = await this.appeler(
+      this.http.post<Reponse<Utilisateur>>('/api/v1/auth/demo', { role }),
+    );
+    if (reponse) this.ouvrir(reponse.donnees);
+    else this.ouvrir(utilisateurApercu(role), true);
+  }
+
+  /** Affiche cet utilisateur, sans appeler l'API. */
+  ouvrir(utilisateur: Utilisateur | null, apercu = false): void {
+    this.utilisateurInterne.set(utilisateur);
+    this.apercuInterne.set(apercu);
+  }
+
+  /** Réponse de l'API, ou `undefined` si elle refuse ou ne répond pas. */
+  private async appeler<T>(requete: Observable<T>): Promise<T | undefined> {
+    try {
+      return await firstValueFrom(requete.pipe(timeout(DELAI_API_MS)));
+    } catch {
       return undefined;
     }
   }
-
-  async connecter(email: string, motDePasse: string): Promise<ResultatConnexion> {
-    try {
-      const reponse = await firstValueFrom(
-        this.http.post<Reponse<Utilisateur>>('/api/v1/auth/connexion', { email, motDePasse }),
-      );
-      this.utilisateurInterne.set(reponse.donnees);
-      return { ok: true };
-    } catch (erreur) {
-      return { ok: false, message: messageDe(erreur) };
-    }
-  }
-
-  async deconnecter(): Promise<void> {
-    try {
-      await firstValueFrom(this.http.post('/api/v1/auth/deconnexion', null));
-    } finally {
-      this.utilisateurInterne.set(null);
-    }
-  }
-
-  /** Ouvre une session déjà vérifiée (tests, ou réponse de connexion). */
-  ouvrir(utilisateur: Utilisateur | null): void {
-    this.utilisateurInterne.set(utilisateur);
-  }
 }
 
-function resteVisiteur(): boolean {
+function utilisateurApercu(role: Exclude<Role, 'visiteur'>): Utilisateur {
+  return {
+    id: `apercu-${role}`,
+    email: `${role}@thaon.test`,
+    nom: '',
+    prenom: 'Aperçu',
+    role,
+    roles: [role],
+    jardin: { slug: 'thaon', nom: 'Jardin de Cocagne de Thaon-les-Vosges' },
+  };
+}
+
+function roleRetenu(): Role | undefined {
   try {
-    return sessionStorage.getItem(CLE_VISITEUR) === 'oui';
+    const valeur = sessionStorage.getItem(CLE_ROLE);
+    return ROLES_A_VISITER.find((role) => role === valeur);
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-function retenirVisiteur(oui: boolean): void {
+function retenirRole(role: Role): void {
   try {
-    if (oui) sessionStorage.setItem(CLE_VISITEUR, 'oui');
-    else sessionStorage.removeItem(CLE_VISITEUR);
+    sessionStorage.setItem(CLE_ROLE, role);
   } catch {
     // Stockage indisponible (navigation privée) : le choix vaut jusqu'au rechargement.
   }
-}
-
-function messageDe(erreur: unknown): string {
-  if (erreur instanceof HttpErrorResponse) {
-    const corps = erreur.error as Partial<ReponseErreur> | null;
-    if (corps?.erreur?.message) return corps.erreur.message;
-    if (erreur.status === 0 || erreur.status >= 500) {
-      return 'Le serveur ne répond pas pour le moment. Réessayez dans quelques instants.';
-    }
-  }
-  return 'La connexion a échoué.';
 }

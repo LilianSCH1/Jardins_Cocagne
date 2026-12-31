@@ -9,6 +9,8 @@
     "packages/shared"
   ],
   "scripts": {
+    "setup": "node scripts/installation.mjs",
+    "dev": "node scripts/developpement.mjs",
     "start": "npm run start --workspace @cocagne/web",
     "dev:api": "npm run dev --workspace @cocagne/api",
     "build": "npm run build --workspace @cocagne/shared && npm run build --workspace @cocagne/api && npm run build --workspace @cocagne/web",
@@ -38,9 +40,8 @@
   "overrides": {
     "@prisma/config@6.19.3": {
       "deepmerge-ts": "8.0.2",
-      "effect": "3.22.1"
-    },
-    "cross-spawn": "7.1.1"
+      "effect": "3.22.5"
+    }
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

@@ -17,36 +17,26 @@
   </a>
 
   <div class="topbar__droite">
-    @if (estVisiteur() && session.estDemo()) {
-      <button
-        type="button"
-        class="topbar__connexion bouton bouton--citron"
-        [matMenuTriggerFor]="demo"
-        aria-haspopup="menu"
-      >
-        Voir en tant que…
-      </button>
-    } @else if (estVisiteur()) {
-      <a class="topbar__connexion bouton bouton--citron" routerLink="/connexion">Se connecter</a>
-    } @else {
-      <button
-        type="button"
-        class="topbar__compte verre"
-        [matMenuTriggerFor]="session.estDemo() ? demo : compte"
-        [attr.aria-label]="
-          (session.estDemo() ? 'Voir en tant que… Rôle actuel : ' : 'Mon compte : ') +
-          session.etiquette()
-        "
-        aria-haspopup="menu"
-      >
-        <span class="topbar__avatar" aria-hidden="true">{{ initiale() }}</span>
-        <span class="topbar__compte-texte">
-          <strong class="topbar__compte-nom">{{ session.etiquette() }}</strong>
-          <small>Jardin de {{ session.jardin() }}</small>
-        </span>
-        <mat-icon aria-hidden="true">expand_more</mat-icon>
-      </button>
-    }
+    <button
+      type="button"
+      class="topbar__compte verre"
+      [matMenuTriggerFor]="compte"
+      [attr.aria-label]="'Changer d’utilisateur, actuellement : ' + session.etiquette()"
+      aria-haspopup="menu"
+    >
+      <span class="topbar__avatar" aria-hidden="true">
+        @if (initiale()) {
+          {{ initiale() }}
+        } @else {
+          <mat-icon>person</mat-icon>
+        }
+      </span>
+      <span class="topbar__compte-texte">
+        <strong class="topbar__compte-nom">{{ session.etiquette() }}</strong>
+        <small>{{ session.apercu() ? 'Aperçu sans données' : 'Changer d’utilisateur' }}</small>
+      </span>
+      <mat-icon aria-hidden="true">expand_more</mat-icon>
+    </button>
   </div>
 </header>
 
@@ -65,29 +55,17 @@
       <span>Mes factures</span>
     </a>
   }
-  <button mat-menu-item (click)="seDeconnecter()">
-    <mat-icon aria-hidden="true">logout</mat-icon>
-    <span>Se déconnecter</span>
-  </button>
-</mat-menu>
-
-<mat-menu #demo="matMenu" class="compte-panneau" xPosition="before">
-  @if (session.serveurInjoignable()) {
-    <div class="compte-entete">
-      <span>Serveur injoignable · relancez l'API</span>
-    </div>
-  }
-  @for (role of session.rolesDemo(); track role) {
+  @for (role of roles; track role) {
     <button
       mat-menu-item
-      class="demo-role"
+      class="compte-role"
       [attr.aria-current]="role === session.role() ? 'true' : null"
-      (click)="voirEnTantQue(role)"
+      (click)="changer(role)"
     >
       <mat-icon aria-hidden="true">{{
         role === session.role() ? 'radio_button_checked' : 'radio_button_unchecked'
       }}</mat-icon>
-      <span>{{ role === 'visiteur' ? 'Visiteur' : 'Compte ' + libelleRole(role) }}</span>
+      <span>{{ libelleRole(role) }}</span>
     </button>
   }
 </mat-menu>

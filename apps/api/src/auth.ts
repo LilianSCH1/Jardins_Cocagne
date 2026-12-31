@@ -15,6 +15,7 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { rateLimit } from 'express-rate-limit';
 
 import { dansJardin, jardinDe, type JardinRequete, type Transaction } from './contexte.js';
+import { emettreJetonCsrf } from './csrf.js';
 import { ErreurApi, valider } from './erreurs.js';
 
 export const NOM_COOKIE = 'cocagne_session';
@@ -93,57 +94,73 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
       ),
   });
 
+  routeur.get('/csrf', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const jeton = emettreJetonCsrf(res, options.cookieSecurise);
+    res.json({ donnees: { jeton } });
+  });
+
   routeur.post('/connexion', limiteur, async (req, res) => {
     const { email, motDePasse } = valider(schemaConnexion, req.body);
     const jardin = jardinDe(req);
     const maintenant = new Date();
 
-    const tentative = await dansJardin(prisma, jardin.id, async (tx): Promise<Tentative> => {
-      // Verrou de ligne jusqu'à la fin de la transaction : chaque essai voit le
-      // compteur et le blocage laissés par le précédent. NOWAIT : un essai lancé
-      // pendant qu'un autre est en cours sur le même compte est refusé tout de
-      // suite, au lieu d'attendre en occupant une connexion à la base.
-      await tx.$executeRaw`
+    const tentative = await dansJardin(
+      prisma,
+      jardin.id,
+      async (tx): Promise<Tentative> => {
+        // Verrou de ligne jusqu'à la fin de la transaction : chaque essai voit le
+        // compteur et le blocage laissés par le précédent. NOWAIT : un essai lancé
+        // pendant qu'un autre est en cours sur le même compte est refusé tout de
+        // suite, au lieu d'attendre en occupant une connexion à la base.
+        await tx.$executeRaw`
           SELECT 1 FROM utilisateurs
           WHERE jardin_id = ${jardin.id}::uuid AND email = ${email}
           FOR UPDATE NOWAIT`;
-      const compte = await tx.utilisateur.findUnique({
-        where: { jardinId_email: { jardinId: jardin.id, email } },
-      });
-      if (!compte || (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant)) {
-        await verifierLeurre(motDePasse);
-        return { issue: 'refusee' };
-      }
-
-      if (!(await argon2.verify(compte.motDePasse, motDePasse))) {
-        // Incrément atomique : des essais simultanés ne peuvent pas se perdre.
-        const { echecsConnexion } = await tx.utilisateur.update({
-          where: { id: compte.id },
-          data: { echecsConnexion: { increment: 1 } },
-          select: { echecsConnexion: true },
+        const compte = await tx.utilisateur.findUnique({
+          where: { jardinId_email: { jardinId: jardin.id, email } },
+          include: { roles: { include: { role: true } } },
         });
-        if (echecsConnexion >= ECHECS_AVANT_VERROU) {
-          await tx.utilisateur.update({
-            where: { id: compte.id },
-            data: {
-              echecsConnexion: 0,
-              verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
-            },
-          });
+        if (!compte || (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant)) {
+          await verifierLeurre(motDePasse);
+          return { issue: 'refusee' };
         }
-        return { issue: 'refusee' };
-      }
 
-      await tx.utilisateur.update({
-        where: { id: compte.id },
-        data: { echecsConnexion: 0, verrouilleJusqua: null },
-      });
-      return {
-        issue: 'reussie',
-        jeton: await creerSession(tx, compte, maintenant),
-        utilisateur: decrire(compte, jardin),
-      };
-    }).catch(async (erreur: unknown): Promise<Tentative> => {
+        if (!(await argon2.verify(compte.motDePasse, motDePasse))) {
+          // Incrément atomique : des essais simultanés ne peuvent pas se perdre.
+          const { echecsConnexion } = await tx.utilisateur.update({
+            where: { id: compte.id },
+            data: { echecsConnexion: { increment: 1 } },
+            select: { echecsConnexion: true },
+          });
+          if (echecsConnexion >= ECHECS_AVANT_VERROU) {
+            await tx.utilisateur.update({
+              where: { id: compte.id },
+              data: {
+                echecsConnexion: 0,
+                verrouilleJusqua: new Date(maintenant.getTime() + DUREE_VERROU_MS),
+              },
+            });
+          }
+          return { issue: 'refusee' };
+        }
+
+        await tx.utilisateur.update({
+          where: { id: compte.id },
+          data: { echecsConnexion: 0, verrouilleJusqua: null },
+        });
+        return {
+          issue: 'reussie',
+          jeton: await creerSession(tx, compte, maintenant),
+          utilisateur: decrire(compte, jardin),
+        };
+      },
+      {
+        // Les vérifications argon2 simultanées peuvent dépasser le délai par défaut de 5 s.
+        timeout: 20_000,
+        maxWait: 10_000,
+      },
+    ).catch(async (erreur: unknown): Promise<Tentative> => {
       if (!estVerrouOccupe(erreur)) throw erreur;
       // Même durée qu'un refus ordinaire : la rapidité ne trahit pas l'existence du compte.
       await verifierLeurre(motDePasse);
@@ -163,14 +180,13 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
   if (options.accesDemo) {
     routeur.get('/demo', async (req, res) => {
       const { id: jardinId } = jardinDe(req);
-      const comptes = await dansJardin(prisma, jardinId, (tx) =>
-        tx.utilisateur.findMany({
-          where: { jardinId, ...COMPTES_DEMO },
-          distinct: ['role'],
-          select: { role: true },
+      const liens = await dansJardin(prisma, jardinId, (tx) =>
+        tx.utilisateurRole.findMany({
+          where: { jardinId, utilisateur: COMPTES_DEMO },
+          select: { role: { select: { nom: true } } },
         }),
       );
-      const presents = new Set(comptes.map((c) => c.role));
+      const presents = new Set(liens.map((l) => l.role.nom));
       const corps: Reponse<RolesDemo> = {
         donnees: { roles: ROLES.filter((r) => presents.has(r)) },
       };
@@ -182,7 +198,12 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
       const jardin = jardinDe(req);
       const ouverte = await dansJardin(prisma, jardin.id, async (tx) => {
         const compte = await tx.utilisateur.findFirst({
-          where: { jardinId: jardin.id, role, ...COMPTES_DEMO },
+          where: {
+            jardinId: jardin.id,
+            ...COMPTES_DEMO,
+            roles: { some: { role: { nom: role } } },
+          },
+          include: { roles: { include: { role: true } } },
           orderBy: { email: 'asc' },
         });
         if (!compte) return undefined;
@@ -234,7 +255,7 @@ export function authentifier(prisma: PrismaClient): RequestHandler {
     const session = await dansJardin(prisma, jardin.id, (tx) =>
       tx.session.findFirst({
         where: { jardinId: jardin.id, empreinte: empreinte(jeton), expireLe: { gt: new Date() } },
-        include: { utilisateur: true },
+        include: { utilisateur: { include: { roles: { include: { role: true } } } } },
       }),
     );
     if (session) req.utilisateur = decrire(session.utilisateur, jardin);
@@ -260,13 +281,19 @@ async function creerSession(
   return jeton;
 }
 
-function decrire(compte: Utilisateur, jardin: JardinRequete): UtilisateurConnecte {
+type CompteAvecRoles = Utilisateur & { roles: { role: { nom: string } }[] };
+
+function decrire(compte: CompteAvecRoles, jardin: JardinRequete): UtilisateurConnecte {
+  const noms = new Set(compte.roles.map((lien) => lien.role.nom));
+  // Ordre de préséance aligné sur ROLES (direction > salarie > benevole > livreur > adherent).
+  const roles = ROLES.filter((r) => noms.has(r));
   return {
     id: compte.id,
     email: compte.email,
     nom: compte.nom,
     prenom: compte.prenom,
-    role: compte.role,
+    role: roles[0] ?? 'adherent',
+    roles,
     jardin: { slug: jardin.slug, nom: jardin.nom },
   };
 }
@@ -289,7 +316,10 @@ export const exigerConnexion: RequestHandler = (req, _res, next) => {
 export function exigerRole(...roles: readonly RoleApi[]): RequestHandler {
   return (req, _res, next) => {
     if (!req.utilisateur) next(ErreurApi.nonConnecte());
-    else next(roles.includes(req.utilisateur.role) ? undefined : ErreurApi.interdit());
+    else {
+      const autorise = req.utilisateur.roles.some((role) => roles.includes(role));
+      next(autorise ? undefined : ErreurApi.interdit());
+    }
   };
 }
 

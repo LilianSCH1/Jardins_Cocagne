@@ -30,6 +30,9 @@ export interface UtilisateurConnecte {
   email: string;
   nom: string;
   prenom: string;
+  /** Rôle principal (conservé pour l'interface ; déduit de `roles`). */
   role: RoleApi;
+  /** Ensemble des rôles attribués à l'utilisateur (table `utilisateur_roles`). */
+  roles: RoleApi[];
   jardin: { slug: string; nom: string };
 }
