@@ -16,6 +16,7 @@ import { dateSeule, isoDate, joursFeries } from './outils/dates.js';
 const schemaGeneration = z.object({ remplacer: z.boolean().optional() });
 const schemaDate = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'La date doit être au format AAAA-MM-JJ.'),
+  motif: z.string().trim().max(300).nullable().optional(),
 });
 
 /** Calendrier d'un abonnement, livraisons et feuilles de route. */
@@ -135,7 +136,7 @@ export function routesCalendrier(prisma: PrismaClient): Router {
                 },
               }
             : {}),
-          ...(tourneeId ? { abonnement: { tourneeId } } : {}),
+          ...(tourneeId ? { tourneeId } : {}),
         },
         orderBy: [{ date: 'asc' }, { abonnement: { adherent: { nom: 'asc' } } }],
         include: {
@@ -156,7 +157,7 @@ export function routesCalendrier(prisma: PrismaClient): Router {
   });
 
   routeur.patch('/livraisons/:id', staff, async (req, res) => {
-    const { date } = valider(schemaDate, req.body);
+    const { date, motif } = valider(schemaDate, req.body);
     const { id: jardinId } = jardinDe(req);
     try {
       const livraison = await dansJardin(prisma, jardinId, async (tx) => {
@@ -176,6 +177,7 @@ export function routesCalendrier(prisma: PrismaClient): Router {
             date: dateSeule(date),
             dateInitiale: actuelle.dateInitiale ?? actuelle.date,
             statut: 'reportee',
+            ...(motif === undefined ? {} : { motif }),
           },
         });
       });
@@ -214,15 +216,14 @@ export function routesCalendrier(prisma: PrismaClient): Router {
         where: {
           jardinId,
           date: dateSeule(date),
+          tourneeId,
           statut: { not: 'absence_signalee' },
-          abonnement: { tourneeId },
         },
         include: { abonnement: { include: { adherent: true, produit: true } } },
       });
       const parDepot = new Map<string, typeof livraisons>();
       for (const livraison of livraisons) {
-        const depotId = livraison.abonnement.depotId;
-        parDepot.set(depotId, [...(parDepot.get(depotId) ?? []), livraison]);
+        parDepot.set(livraison.depotId, [...(parDepot.get(livraison.depotId) ?? []), livraison]);
       }
       return {
         tournee: {

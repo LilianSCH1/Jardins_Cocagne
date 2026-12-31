@@ -172,8 +172,16 @@ export function routesReglages(prisma: PrismaClient): Router {
         }),
       );
       res.status(201).json({ donnees: versFermeture(fermeture) });
-    } catch {
-      throw new ErreurApi(409, 'fermeture_existe', 'Cette période est déjà fermée.');
+    } catch (erreur) {
+      if (
+        typeof erreur === 'object' &&
+        erreur !== null &&
+        'code' in erreur &&
+        erreur.code === 'P2002'
+      ) {
+        throw new ErreurApi(409, 'fermeture_existe', 'Cette période est déjà fermée.');
+      }
+      throw erreur;
     }
   });
 
@@ -181,13 +189,23 @@ export function routesReglages(prisma: PrismaClient): Router {
     const { tourneeId, dateReport } = valider(schemaDecalageFermeture, req.body);
     const { id: jardinId } = jardinDe(req);
     const fermetureId = parametre(req.params['id']);
-    const decalage = await dansJardin(prisma, jardinId, (tx) =>
-      tx.decalageFermeture.upsert({
+    const decalage = await dansJardin(prisma, jardinId, async (tx) => {
+      const fermeture = await tx.fermeture.findUnique({
+        where: { jardinId_id: { jardinId, id: fermetureId } },
+        select: { id: true },
+      });
+      if (!fermeture) throw ErreurApi.introuvable("Cette fermeture n'existe pas.");
+      const tournee = await tx.tournee.findUnique({
+        where: { jardinId_id: { jardinId, id: tourneeId } },
+        select: { id: true },
+      });
+      if (!tournee) throw ErreurApi.introuvable("Cette tournée n'existe pas.");
+      return tx.decalageFermeture.upsert({
         where: { fermetureId_tourneeId: { fermetureId, tourneeId } },
         create: { jardinId, fermetureId, tourneeId, dateReport: dateSeule(dateReport) },
         update: { dateReport: dateSeule(dateReport) },
-      }),
-    );
+      });
+    });
     res.json({
       donnees: {
         fermetureId: decalage.fermetureId,

@@ -49,7 +49,7 @@ export function routesAdherents(prisma: PrismaClient): Router {
         orderBy: [{ nom: 'asc' }, { prenom: 'asc' }],
       }),
     );
-    res.json({ donnees: adherents } satisfies Reponse<unknown>);
+    res.json({ donnees: adherents.map(versAdherent) } satisfies Reponse<unknown>);
   });
 
   routeur.get('/:id', async (req, res) => {
@@ -62,6 +62,9 @@ export function routesAdherents(prisma: PrismaClient): Router {
           adhesions: {
             select: {
               id: true,
+              dateDebut: true,
+              dateFin: true,
+              statut: true,
               payeeLe: true,
               montant: true,
               saison: { select: { id: true, nom: true } },
@@ -75,9 +78,11 @@ export function routesAdherents(prisma: PrismaClient): Router {
     if (!adherent) throw ErreurApi.introuvable("Cet adhérent n'existe pas.");
     res.json({
       donnees: {
-        ...adherent,
+        ...versAdherent(adherent),
         adhesions: adherent.adhesions.map((a) => ({
           ...a,
+          dateDebut: a.dateDebut ? isoDate(a.dateDebut) : null,
+          dateFin: a.dateFin ? isoDate(a.dateFin) : null,
           payeeLe: a.payeeLe ? isoDate(a.payeeLe) : null,
           montant: a.montant ? Number(a.montant) : null,
         })),
@@ -100,7 +105,7 @@ export function routesAdherents(prisma: PrismaClient): Router {
         select: selection,
       }),
     );
-    res.status(201).json({ donnees: adherent });
+    res.status(201).json({ donnees: versAdherent(adherent) });
   });
 
   routeur.patch('/:id', async (req, res) => {
@@ -124,7 +129,7 @@ export function routesAdherents(prisma: PrismaClient): Router {
         select: selection,
       }),
     );
-    res.json({ donnees: adherent });
+    res.json({ donnees: versAdherent(adherent) });
   });
 
   routeur.delete('/:id', async (req, res) => {
@@ -262,6 +267,8 @@ export function routesAdhesions(prisma: PrismaClient): Router {
     res.json({
       donnees: adhesions.map((a) => ({
         ...a,
+        dateDebut: a.dateDebut ? isoDate(a.dateDebut) : null,
+        dateFin: a.dateFin ? isoDate(a.dateFin) : null,
         payeeLe: a.payeeLe ? isoDate(a.payeeLe) : null,
         montant: a.montant ? Number(a.montant) : null,
         typeAdhesion: { ...a.typeAdhesion, montant: Number(a.typeAdhesion.montant) },
@@ -311,6 +318,8 @@ export function routesAdhesions(prisma: PrismaClient): Router {
     res.status(201).json({
       donnees: {
         ...adhesion,
+        dateDebut: adhesion.dateDebut ? isoDate(adhesion.dateDebut) : null,
+        dateFin: adhesion.dateFin ? isoDate(adhesion.dateFin) : null,
         payeeLe: adhesion.payeeLe ? isoDate(adhesion.payeeLe) : null,
         montant: adhesion.montant ? Number(adhesion.montant) : null,
       },
@@ -326,6 +335,14 @@ export function routesAdhesions(prisma: PrismaClient): Router {
   });
 
   return routeur;
+}
+
+/** Convertit les dates civiles de la fiche adhérent au format AAAA-MM-JJ. */
+function versAdherent<T extends { dateNaissance: Date | null }>(adherent: T) {
+  return {
+    ...adherent,
+    dateNaissance: adherent.dateNaissance ? isoDate(adherent.dateNaissance) : null,
+  };
 }
 
 /**
