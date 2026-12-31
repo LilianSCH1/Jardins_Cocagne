@@ -31,7 +31,7 @@ export const schemaInscription = z.object({
   typeAdhesionId: z.uuid(),
   produitId: z.uuid(),
   depotId: z.uuid(),
-  frequence: z.enum(['hebdomadaire', 'quinzaine']),
+  frequence: z.enum(['hebdomadaire', 'quinzaine', 'mensuelle']),
   /** Exigé pour un dépôt réservé (entreprise, résidence…). */
   motDePasseDepot: z.string().max(200).optional(),
   accepteMails: z.boolean().default(false),
