@@ -12,7 +12,7 @@ COPY packages/shared packages/shared
 COPY apps/web apps/web
 RUN npm run build --workspace @cocagne/shared && npm run build --workspace @cocagne/web
 
-FROM nginx/nginx-unprivileged:1.30-alpine AS runtime
+FROM nginx/nginx-unprivileged:1.31-alpine AS runtime
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist/jardins-cocagne/browser /usr/share/nginx/html
 EXPOSE 8080
