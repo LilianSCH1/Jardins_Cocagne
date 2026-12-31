@@ -1,187 +1,144 @@
-# Environnement de développement
+# Guide de développement
 
 ## Prérequis
 
-| Outil                   | Version         | Usage                           |
-| ----------------------- | --------------- | ------------------------------- |
-| Node.js                 | 24.13.1         | Exécution locale et CI          |
-| npm                     | 11 ou supérieur | Installation et scripts         |
-| Docker                  | Optionnel       | Construction et test de l'image |
-| VS Code ou devcontainer | Optionnel       | Environnement reproductible     |
+| Outil   | Version         | Rôle                                  |
+| ------- | --------------- | ------------------------------------- |
+| Node.js | 24.13.1         | Version fixée dans `.nvmrc`           |
+| npm     | 11 ou supérieur | Installation et scripts               |
+| Docker  | —               | PostgreSQL, Redis et Mailpit          |
+| VS Code | Optionnel       | Devcontainer disponible dans le dépôt |
 
-La version de Node.js est fixée dans `.nvmrc` et dans le champ `engines` de `package.json`.
-
-## Installation locale
-
-Le dépôt est un monorepo npm (workspaces) : `apps/web` (Angular), `apps/api` (Express),
-`apps/optim` (Python, plus tard) et `packages/shared` (contrat d'API partagé).
+## Installation
 
 ```bash
 git clone https://github.com/LilianSCH1/Jardins_Cocagne.git
 cd Jardins_Cocagne
 nvm use
 npm ci
-cp .env.example .env                   # choisir POSTGRES_PASSWORD et APP_DB_PASSWORD
-cp apps/api/.env.example apps/api/.env # reporter les deux mots de passe
-docker compose up -d base cache        # PostgreSQL 18 et Redis
-npm run db:migrer --workspace @cocagne/api # migrations + compte cocagne_api
+npm run setup   # prépare l'environnement et la base de démo
+npm run dev     # lance l'API et l'interface
+```
+
+Ce que fait `npm run setup` :
+
+1. crée `.env` et `apps/api/.env` s'ils manquent, avec des mots de passe de dev ;
+2. démarre PostgreSQL, Redis et Mailpit avec Docker Compose ;
+3. attend que la base soit prête et crée la base de test `cocagne_test` ;
+4. applique les migrations Prisma et crée le compte `cocagne_api` ;
+5. charge le jeu de données de démonstration (Thaon et Angers).
+
+Une fois lancé : interface sur http://localhost:4200, API sur http://localhost:3000,
+Mailpit sur http://localhost:8025. L'interface envoie ses appels `/api` vers l'API grâce
+à `apps/web/proxy.conf.json`.
+
+### Installation manuelle
+
+```bash
+cp .env.example .env                    # choisir POSTGRES_PASSWORD et APP_DB_PASSWORD
+cp apps/api/.env.example apps/api/.env  # reporter les deux mots de passe
+docker compose up -d base cache courrier
+npm run db:migrer --workspace @cocagne/api
 npm run seed --workspace @cocagne/api
 npm run dev:api
 npm start
 ```
 
-L'interface est disponible sur `http://localhost:4200` ; elle transmet les appels `/api`
-à l'API sur `http://localhost:3000` (`apps/web/proxy.conf.json`).
+Si le port 5432 est déjà pris, changer `POSTGRES_PORT` dans `.env` et reporter ce port
+dans `apps/api/.env`.
 
-Si le port 5432 est déjà pris sur le poste, définir `POSTGRES_PORT` dans `.env` et
-reporter ce port dans `apps/api/.env`.
-
-## Scripts
+## Scripts utiles
 
 Depuis la racine :
 
-| Commande               | Effet                                                 |
-| ---------------------- | ----------------------------------------------------- |
-| `npm start`            | Serveur de développement Angular                      |
-| `npm run dev:api`      | API en rechargement automatique                       |
-| `npm run build`        | Build du paquet partagé, de l'API puis de l'interface |
-| `npm run test:ci`      | Tests de tous les workspaces, utilisés par la CI      |
-| `npm run lint`         | ESLint sur tout le monorepo                           |
-| `npm run format`       | Formatage Prettier de tous les fichiers non ignorés   |
-| `npm run format:check` | Vérification Prettier de l'infrastructure et de l'API |
+| Commande               | Effet                                               |
+| ---------------------- | --------------------------------------------------- |
+| `npm run setup`        | Prépare l'environnement local et la base de démo    |
+| `npm run dev`          | Lance l'API et l'interface Angular ensemble         |
+| `npm start`            | Lance seulement l'interface Angular                 |
+| `npm run dev:api`      | Lance seulement l'API avec rechargement automatique |
+| `npm run build`        | Compile `shared`, l'API puis l'interface            |
+| `npm run test:ci`      | Lance tous les tests (utilisé par la CI)            |
+| `npm run lint`         | Vérifie le code avec ESLint                         |
+| `npm run format`       | Formate le code avec Prettier                       |
+| `npm run format:check` | Vérifie le formatage des fichiers d'infrastructure  |
 
-Dans `apps/api` (`npm run <script> --workspace @cocagne/api`) :
+Dans `apps/api` :
 
-| Commande                         | Effet                                                    |
-| -------------------------------- | -------------------------------------------------------- |
-| `db:nouvelle-migration -- <nom>` | Crée une migration à partir de `prisma/schema.prisma`    |
-| `db:migrer`                      | Applique les migrations et crée le compte `cocagne_api`  |
-| `seed`                           | Charge les jardins de démonstration (Thaon, Angers)      |
-| `test:ci`                        | Tests Vitest + Supertest sur la base `DATABASE_URL_TEST` |
+| Commande                         | Effet                                                   |
+| -------------------------------- | ------------------------------------------------------- |
+| `db:migrer`                      | Applique les migrations et crée le compte `cocagne_api` |
+| `db:nouvelle-migration -- <nom>` | Crée une migration à partir de `schema.prisma`          |
+| `seed`                           | Recharge les jardins de démonstration                   |
+| `test:ci`                        | Tests API sur la base dédiée `cocagne_test`             |
 
-Les tests de l'API tournent sur une base dédiée (`cocagne_test`), migrée automatiquement
-avant chaque lancement ; ils ne touchent jamais la base de développement.
+Les tests API ne touchent jamais la base de développement : ils utilisent `cocagne_test`,
+vidée et migrée avant chaque lancement.
 
-### Comptes de base de données et isolation des jardins
+## Comptes et accès de démonstration
 
-| Variable             | Compte        | Usage                                             |
-| -------------------- | ------------- | ------------------------------------------------- |
-| `DATABASE_URL_ADMIN` | propriétaire  | migrations et jeu de données, jamais l'API        |
-| `DATABASE_URL`       | `cocagne_api` | l'API, soumise aux politiques RLS                 |
-| `APP_DB_PASSWORD`    | `cocagne_api` | mot de passe posé par `db:migrer`, hors migration |
+Le jeu de données crée les comptes de Thaon : `direction@thaon.test`,
+`salarie@thaon.test`, `benevole@thaon.test`, `livreur@thaon.test` et `adherent@thaon.test`
+(Angers a seulement `direction@angers.test` et `adherent@angers.test`). Leur mot de passe
+est `SEED_MOT_DE_PASSE` dans `apps/api/.env`.
 
-Chaque table métier porte `jardin_id`. L'API ouvre une transaction par requête et y fixe
-`app.jardin_id` (`dansJardin`) : PostgreSQL ne laisse alors voir et écrire que les lignes
-de ce jardin. L'API refuse de démarrer avec un compte superutilisateur ou `BYPASSRLS`.
-Le jardin vient du sous-domaine (`thaon.exemple.fr`), sinon de l'en-tête `X-Jardin`,
-sinon de `JARDIN_PAR_DEFAUT` en développement. Le compte propriétaire échappe à RLS :
-dans le jeu de données et les scripts, toujours filtrer explicitement sur `jardinId`.
+Pour les rendus, l'interface n'affiche pas d'écran de connexion : elle ouvre la direction
+par défaut. Le menu en haut à droite permet de changer de rôle sans mot de passe.
 
-### Connexion
+- Avec `ACCES_DEMO=true`, `POST /api/v1/auth/demo` ouvre une vraie session sur un compte
+  fictif (`<role>@<jardin>.test`). Les contrôles de rôle et l'isolation des jardins
+  s'appliquent normalement.
+- Un vrai compte n'est jamais ouvert sans mot de passe : la connexion classique reste
+  disponible sur `POST /api/v1/auth/connexion`.
+- Après 5 échecs de connexion, un compte est bloqué 15 minutes.
+- Sans `ACCES_DEMO`, l'interface fonctionne quand même en « aperçu sans données ».
 
-Le jeu de données crée un compte par rôle, `<role>@thaon.test` (direction, salarie,
-benevole, livreur, adherent), avec le mot de passe `SEED_MOT_DE_PASSE` de `apps/api/.env`. La session est un cookie httpOnly ; après 5 échecs, le compte
-est bloqué 15 minutes.
+## Isolation des jardins
 
-### Accès de démonstration (rendus 15, 16 et 17)
+Chaque table métier a une colonne `jardin_id`. L'API se connecte avec le compte
+`cocagne_api`, qui n'est ni superutilisateur ni `BYPASSRLS` : pour chaque requête, une
+transaction fixe `app.jardin_id` et PostgreSQL ne laisse voir que les lignes du jardin
+courant.
 
-L'interface n'a pas d'écran de connexion : elle ouvre d'office la session de la direction.
-Le menu du compte, en haut à droite, passe à n'importe quel rôle ou au visiteur, sans mot
-de passe. Le choix est retenu le temps de l'onglet.
-
-Avec `ACCES_DEMO=true` (dans `.env` pour Docker, dans `apps/api/.env` sinon), `POST /api/v1/auth/demo`
-ouvre une vraie session (cookie httpOnly) sur un compte fictif du jeu de données
-(`<role>@<jardin>.test`), dans le jardin de la requête. Un vrai compte n'est jamais ouvert
-sans son mot de passe. Les contrôles de rôle et l'isolation RLS s'appliquent ensuite comme
-après une connexion par mot de passe (`POST /api/v1/auth/connexion`, toujours disponible).
-
-Sans `ACCES_DEMO` (fermé par défaut, à garder ainsi hors démonstration), si l'API ne
-répond pas, ou pour un rôle sans compte (réseau, partenaire), le changement d'utilisateur
-marche quand même : les écrans s'ouvrent en « aperçu sans données », et l'API ne livre rien.
-
-## Devcontainer
-
-Ouvrir le dossier dans VS Code, puis choisir `Dev Containers: Reopen in Container`. Le conteneur fournit Node.js 24, Docker-in-Docker, les extensions Angular, Prettier, Docker et GitHub Actions, installe les dépendances avec `npm ci`, et expose les ports 4200 et 8080.
-
-Le devcontainer ne contient aucun secret. Les commandes GitHub sont authentifiées par l'extension GitHub Actions ou par `gh auth login`.
+- `DATABASE_URL_ADMIN` : compte propriétaire, réservé aux migrations et au jeu de données.
+- `DATABASE_URL` : compte `cocagne_api`, utilisé par l'API.
+- Le jardin vient du sous-domaine (`thaon.exemple.fr`), sinon de l'en-tête `X-Jardin`,
+  sinon de `JARDIN_PAR_DEFAUT` en développement.
 
 ## Docker
 
-Environnement complet : PostgreSQL, Redis, API et interface.
-
 ```bash
-docker compose up --build
-```
-
-L'interface est disponible sur `http://localhost:8080` ; Nginx transmet `/api` au
-conteneur de l'API, qui applique les migrations à son démarrage. Les mots de passe
-viennent du fichier `.env`, jamais de `docker-compose.yml`, et chaque image est fixée à
-une version précise.
-
-Commandes utiles :
-
-```bash
-docker compose up -d base cache   # seulement la base et Redis
+docker compose up --build      # tout l'environnement, interface sur :8080
+docker compose up -d base cache courrier
 docker compose logs -f api
 docker compose down
-docker compose build --no-cache
 ```
 
-Les conteneurs de l'API et de l'interface s'exécutent sans privilèges, avec un système de
-fichiers en lecture seule, sans capacités Linux et avec `no-new-privileges`. Les étapes de
-construction ne sont pas présentes dans les images finales.
+Les conteneurs tournent sans privilèges, avec un système de fichiers en lecture seule et
+sans capacités Linux. Les mots de passe viennent de `.env`, jamais de `docker-compose.yml`.
 
-## Branches et commits
+Le devcontainer VS Code fournit Node.js 24 et Docker-in-Docker ; il n'est pas obligatoire.
 
-| Branche     | Usage                                 |
-| ----------- | ------------------------------------- |
-| `main`      | Version stable et livrable            |
-| `dev`       | Intégration des fonctionnalités       |
-| `feature/*` | Nouvelle fonctionnalité               |
-| `fix/*`     | Correction non urgente                |
-| `hotfix/*`  | Correction urgente depuis `main`      |
-| `chore/*`   | Outillage, configuration, dépendances |
+## Git et conventions
 
-Préfixes de commit recommandés :
+- `main` : version stable, livrable (protégée par PR).
+- `dev` : intégration des fonctionnalités terminées.
+- `feature/<nom>` : une branche par fonctionnalité, fusionnée dans `dev`.
+- `fix/<nom>` ou `hotfix/<nom>` : corrections.
 
-```text
-feat: nouvelle fonctionnalité
-fix: correction de comportement
-core: socle applicatif, routage, session
-docs: documentation
-test: tests
-ci: workflows GitHub Actions
-build: Docker, dépendances de build
-chore: maintenance et outillage
-security: correction de sécurité
-perf: amélioration de performance
-```
+Préfixes de commit utilisés : `feat`, `fix`, `docs`, `test`, `chore`, `build`, `ci`,
+`security`, `perf`.
 
-Une pull request doit passer la CI avant fusion. La CD publie ensuite l'image depuis `main` ou depuis un tag de version.
+Le code est en TypeScript. Les blocs de documentation utilisent JSDoc/TSDoc ; les
+explications d'infrastructure sont dans `docs/`.
 
-## Documentation du code
+## Dépannage
 
-Le projet est écrit en TypeScript et Angular. Les blocs de documentation suivent la syntaxe JSDoc/TSDoc, équivalent TypeScript de PHPDoc :
-
-```ts
-/**
- * Applique le rôle simulé et ouvre l'écran d'accueil correspondant.
- *
- * @param role Rôle à activer.
- * @returns Rien.
- * @author Équipe Jardins de Cocagne
- */
-```
-
-Les fichiers contiennent uniquement de la documentation de API, sans commentaire d'implémentation. La documentation d'infrastructure est centralisée dans `docs/`.
-
-## Dépannage local
-
-| Symptôme                          | Piste                                                                             |
-| --------------------------------- | --------------------------------------------------------------------------------- |
-| Version de Node.js incorrecte     | `nvm use`, puis `node -v`                                                         |
-| Dépendances incohérentes          | `npm ci` remplace `node_modules` depuis le lockfile                               |
-| Port 4200 occupé                  | `npm start -- --port 4201`                                                        |
-| Port 8080 occupé                  | Modifier la correspondance de ports dans `docker-compose.yml`                     |
-| Conteneur unhealthy               | `docker logs jardins-cocagne-web-1`, puis tester `/healthz`                       |
-| Prettier modifie trop de fichiers | Formater uniquement les fichiers concernés avec `npx prettier --write <fichiers>` |
+| Problème                    | Solution                                                        |
+| --------------------------- | --------------------------------------------------------------- |
+| Mauvaise version de Node.js | `nvm use`, puis vérifier `node -v`                              |
+| Dépendances incohérentes    | `npm ci` réinstalle depuis `package-lock.json`                  |
+| Port 4200 occupé            | `npm start -- --port 4201`                                      |
+| Port 5432 occupé            | Changer `POSTGRES_PORT` dans `.env` et `apps/api/.env`          |
+| Docker ne démarre pas       | Vérifier que Docker Desktop est lancé, relancer `npm run setup` |
+| Conteneur web unhealthy     | `docker logs jardins-cocagne-web-1`, puis tester `/healthz`     |

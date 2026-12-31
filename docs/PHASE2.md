@@ -1,54 +1,63 @@
-# Phase 2 — cœur métier
+# Phase 2 — le cœur métier
 
-## Périmètre livré
+Cette phase couvre la gestion quotidienne du jardin : réglages, adhérents, abonnements,
+dépôts, tournées et calendrier.
 
-| Semaine | Module               | API                                                          | Interface                            |
-| ------- | -------------------- | ------------------------------------------------------------ | ------------------------------------ |
-| S4      | Jardin, saisons      | `/api/v1/reglages`                                           | Réglages                             |
-| S4      | Adhérents, adhésions | `/adherents`, `/categories`, `/types-adhesion`, `/adhesions` | Adhérents                            |
-| S5      | Paniers, abonnements | `/produits`, `/abonnements`                                  | Abonnements                          |
-| S5      | Dépôts, tournées     | `/depots`, `/tournees`                                       | Dépôts et tournées (glisser-déposer) |
-| S6      | Calendrier           | `/abonnements/:id/calendrier`, `/livraisons`                 | Calendrier FullCalendar              |
-| S6      | Documents terrain    | `/tournees/:id/feuille-de-route`                             | Listes et feuilles de route PDF      |
+## Ce qui est en place
+
+| Module                 | API                                                          | Écran dans l'application      |
+| ---------------------- | ------------------------------------------------------------ | ----------------------------- |
+| Jardin et saisons      | `/api/v1/reglages`                                           | Réglages                      |
+| Adhérents et adhésions | `/adherents`, `/categories`, `/types-adhesion`, `/adhesions` | Adhérents                     |
+| Paniers et abonnements | `/produits`, `/abonnements`                                  | Abonnements                   |
+| Dépôts                 | `/depots`                                                    | Dépôts                        |
+| Tournées et arrêts     | `/tournees`                                                  | Tournées (glisser-déposer)    |
+| Calendrier             | `/abonnements/:id/calendrier`, `/livraisons`                 | Calendrier                    |
+| Documents terrain      | `/tournees/:id/feuille-de-route`                             | PDF liste et feuille de route |
 
 ## Règles du calendrier
 
-Le module `apps/api/src/moteur-calendrier.ts` est pur et testé sans base :
+Le calcul est dans `apps/api/src/moteur-calendrier.ts`, sans base de données, donc facile à
+tester :
 
-- placement sur le jour de la tournée ;
-- semaine fermée sautée en entier ;
-- férié décalé : vendredi vers jeudi, lundi vers mardi, sinon lendemain ;
-- jamais de samedi ni de dimanche ;
-- quinzaine filtrée sur la parité de la semaine ISO ;
-- arrêt au nombre demandé, avec `manquantes` si la saison est trop courte ;
-- tests 25, 20 et 17 livraisons, Ascension et semaine fermée.
+- une livraison se place le jour de la tournée ;
+- une semaine fermée est sautée en entier ;
+- un jour férié décale la livraison : vendredi vers jeudi, lundi vers mardi, sinon le
+  lendemain ;
+- jamais de livraison le samedi ni le dimanche ;
+- en quinzaine, on filtre selon la parité de la semaine ;
+- on s'arrête au nombre de livraisons demandé ; le champ `manquantes` signale si la saison
+  est trop courte.
 
-Les jours fériés français sont lus avec `date-holidays`. Le Vendredi saint et le
-26 décembre sont ajoutés pour l'Alsace-Moselle.
+Les jours fériés français viennent de `date-holidays`, avec le Vendredi saint et le
+26 décembre pour l'Alsace-Moselle.
 
-## Sécurité
+## Sécurité et fiabilité
 
-- **CSRF** : `GET /api/v1/auth/csrf` pose un cookie lisible same-origin et renvoie un
-  jeton. Toute écriture doit envoyer `X-CSRF-Token`. L'intercepteur Angular le fait
-  automatiquement.
-- **RLS** : chaque requête ouvre une transaction et fixe `app.jardin_id`. La fiche
-  `jardins` a une politique d'écriture limitée au jardin courant.
-- **Verrous SQL** : `FOR UPDATE` sur le dépôt avant de compter les abonnements, sur
-  l'abonnement avant de générer le calendrier, et sur la tournée avant de réordonner
-  les arrêts.
-- **Mots de passe de dépôt** : hachés avec argon2, jamais renvoyés par l'API.
-- **Validation** : schémas Zod partagés et format d'erreur commun
+- **CSRF** : toute écriture envoie le jeton `X-CSRF-Token` (ajouté automatiquement par
+  l'interface). Le jeton vient de `GET /api/v1/auth/csrf`.
+- **Isolation des jardins** : chaque requête ouvre une transaction et fixe `app.jardin_id`
+  pour que PostgreSQL (RLS) ne montre que les données du bon jardin.
+- **Verrous SQL** : `FOR UPDATE` avant de compter les places d'un dépôt, générer un
+  calendrier ou réordonner les arrêts d'une tournée.
+- **Mots de passe des dépôts réservés** : hachés avec argon2, jamais renvoyés par l'API.
+- **Validation** : schémas Zod partagés et erreurs au format
   `{ erreur: { code, message, details? } }`.
 
-## Recette du jalon
+## Tester le parcours complet
 
-1. `npm run db:migrer --workspace @cocagne/api`, puis `npm run seed --workspace @cocagne/api`.
-2. Se connecter avec `direction@thaon.test`.
-3. Réglages : créer la saison 2027 et une semaine fermée.
-4. Adhérents : créer un adhérent et son adhésion.
-5. Dépôts et tournées : créer un dépôt, une tournée, puis glisser les arrêts dans l'ordre.
-6. Abonnements : créer un panier, puis un abonnement avec 25 livraisons.
-7. Calendrier : générer, vérifier 25 dates, déplacer une date à la souris.
-8. PDF : télécharger la feuille de route et la liste de préparation.
+```bash
+npm run setup
+npm run dev
+```
 
-Le test `apps/api/tests/demo-metier.test.ts` rejoue ce parcours sur la base de test.
+Puis, en tant que direction (ouvert par défaut) :
+
+1. Réglages : créer une saison 2027 et une semaine fermée.
+2. Adhérents : créer un adhérent et son adhésion.
+3. Dépôts : créer un dépôt. Tournées : créer une tournée et ordonner les arrêts.
+4. Abonnements : créer un panier puis un abonnement avec 25 livraisons.
+5. Calendrier : générer les livraisons, déplacer une date, télécharger les PDF.
+
+Le test `apps/api/tests/demo-metier.test.ts` rejoue ce parcours automatiquement sur la
+base de test.
