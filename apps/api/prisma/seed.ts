@@ -1,4 +1,5 @@
-import { PrismaClient, type Role } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
+import type { RoleApi } from '@cocagne/shared';
 
 import { hacherMotDePasse } from '../src/auth.js';
 import { calculerDates } from '../src/calendrier.js';
@@ -35,7 +36,7 @@ interface Description {
   ville: string;
   latitude: number;
   longitude: number;
-  roles: Role[];
+  roles: RoleApi[];
   adherents: [prenom: string, nom: string][];
   depots: [nom: string, adresse: string][];
 }
@@ -87,12 +88,14 @@ async function vider(tx: Transaction, jardinId: string): Promise<void> {
   await tx.tournee.deleteMany(ici);
   await tx.adhesion.deleteMany(ici);
   await tx.adherent.deleteMany(ici);
+  await tx.utilisateurRole.deleteMany(ici);
   await tx.session.deleteMany(ici);
   await tx.utilisateur.deleteMany(ici);
   await tx.depot.deleteMany(ici);
   await tx.produit.deleteMany(ici);
   await tx.typeAdhesion.deleteMany(ici);
   await tx.categorieClient.deleteMany(ici);
+  await tx.decalageFermeture.deleteMany(ici);
   await tx.fermeture.deleteMany(ici);
   await tx.saison.deleteMany(ici);
 }
@@ -108,20 +111,26 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
     await vider(tx, jardin.id);
     const jardinId = jardin.id;
 
+    const catalogueRoles = await tx.role.findMany();
+    const roleId = new Map(catalogueRoles.map((r) => [r.nom, r.id]));
     for (const role of roles) {
-      await tx.utilisateur.create({
+      const idRole = roleId.get(role);
+      if (!idRole) throw new Error(`Rôle manquant en base : ${role}`);
+      const utilisateur = await tx.utilisateur.create({
         data: {
           jardinId,
           email: `${role}@${fiche.slug}.test`,
           nom: role === 'adherent' ? adherents[0]![1] : fiche.ville,
           prenom: role === 'adherent' ? adherents[0]![0] : role[0]!.toUpperCase() + role.slice(1),
-          role,
           motDePasse: empreinte,
         },
       });
+      await tx.utilisateurRole.create({
+        data: { jardinId, utilisateurId: utilisateur.id, roleId: idRole },
+      });
     }
     const compteAdherent = await tx.utilisateur.findFirst({
-      where: { jardinId, role: 'adherent' },
+      where: { jardinId, roles: { some: { role: { nom: 'adherent' } } } },
     });
 
     const saison = await tx.saison.create({
@@ -129,8 +138,20 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
     });
     await tx.fermeture.createMany({
       data: [
-        { jardinId, date: new Date('2027-05-01'), motif: 'Fête du Travail' },
-        { jardinId, date: new Date('2027-12-24'), motif: 'Fermeture de fin d’année' },
+        {
+          jardinId,
+          dateDebut: new Date('2027-05-01'),
+          dateFin: new Date('2027-05-01'),
+          type: 'ferie',
+          motif: 'Fête du Travail',
+        },
+        {
+          jardinId,
+          dateDebut: new Date('2027-12-24'),
+          dateFin: new Date('2027-12-24'),
+          type: 'fermeture',
+          motif: 'Fermeture de fin d’année',
+        },
       ],
     });
     const categorie = await tx.categorieClient.create({ data: { jardinId, nom: 'Standard' } });
@@ -143,7 +164,7 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
     });
     await tx.produit.create({ data: { jardinId, nom: 'Petit panier', prix: 10 } });
 
-    const lieux = [];
+    const lieux: { id: string }[] = [];
     for (const [nom, adresse] of depots) {
       lieux.push(
         await tx.depot.create({
@@ -196,7 +217,14 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
         },
       });
       await tx.adhesion.create({
-        data: { jardinId, adherentId: adherent.id, typeAdhesionId: type.id, saisonId: saison.id },
+        data: {
+          jardinId,
+          adherentId: adherent.id,
+          typeAdhesionId: type.id,
+          saisonId: saison.id,
+          dateDebut: saison.debut,
+          dateFin: saison.fin,
+        },
       });
       const abonnement = await tx.abonnement.create({
         data: {
@@ -223,6 +251,8 @@ for (const { roles, adherents, depots, ...fiche } of jardins) {
         data: dates.map((date) => ({
           jardinId,
           abonnementId: abonnement.id,
+          depotId: lieux[i % lieux.length]!.id,
+          tourneeId: tournee.id,
           date: dateSeule(date),
         })),
       });

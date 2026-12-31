@@ -93,7 +93,13 @@ export function routesCalendrier(prisma: PrismaClient): Router {
       await tx.livraison.deleteMany({ where: { jardinId, abonnementId } });
       if (resultat.dates.length) {
         await tx.livraison.createMany({
-          data: resultat.dates.map((date) => ({ jardinId, abonnementId, date: dateSeule(date) })),
+          data: resultat.dates.map((date) => ({
+            jardinId,
+            abonnementId,
+            depotId: abonnement.depotId,
+            tourneeId: abonnement.tourneeId,
+            date: dateSeule(date),
+          })),
         });
       }
       const livraisons = await tx.livraison.findMany({
@@ -160,9 +166,17 @@ export function routesCalendrier(prisma: PrismaClient): Router {
           WHERE jardin_id = ${jardinId}::uuid AND id = ${id}::uuid
           FOR UPDATE`;
         if (!verrou.length) throw ErreurApi.introuvable("Cette livraison n'existe pas.");
+        const actuelle = await tx.livraison.findUniqueOrThrow({
+          where: { id },
+          select: { date: true, dateInitiale: true },
+        });
         return tx.livraison.update({
           where: { id },
-          data: { date: dateSeule(date), statut: 'reportee' },
+          data: {
+            date: dateSeule(date),
+            dateInitiale: actuelle.dateInitiale ?? actuelle.date,
+            statut: 'reportee',
+          },
         });
       });
       res.json({ donnees: { ...livraison, date: isoDate(livraison.date) } });
@@ -279,25 +293,50 @@ async function calculer(
     jourLivraison: abonnement.tournee!.jourSemaine,
     frequence: abonnement.frequence,
     parite: abonnement.parite,
+    semaineDuMois: abonnement.semaineDuMois,
     nombreLivraisons: abonnement.nombreLivraisons,
+    tourneeId: abonnement.tourneeId,
   });
 }
 
-/** Place des livraisons en tenant compte des fermetures du jardin et des jours fériés. */
+/** Place des livraisons en tenant compte des fermetures du jardin, des jours fériés et de DÉCALER. */
 export async function calculerDates(
   tx: Transaction,
   jardinId: string,
-  regle: Omit<RegleCalendrier, 'fermetures' | 'feries'>,
+  regle: Omit<RegleCalendrier, 'fermetures' | 'feries' | 'decalages'> & {
+    readonly tourneeId?: string;
+  },
 ): Promise<ResultatCalendrier> {
+  const { tourneeId, ...base } = regle;
   const fermetures = await tx.fermeture.findMany({
-    where: { jardinId, date: { gte: dateSeule(regle.debut), lte: dateSeule(regle.fin) } },
-    select: { date: true },
+    where: {
+      jardinId,
+      dateDebut: { lte: dateSeule(base.fin) },
+      dateFin: { gte: dateSeule(base.debut) },
+    },
+    include: tourneeId ? { decalages: { where: { tourneeId } } } : undefined,
   });
-  const annees = [Number(regle.debut.slice(0, 4)), Number(regle.fin.slice(0, 4))];
+  const datesFermees: string[] = [];
+  const decalages: Record<string, string> = {};
+  for (const f of fermetures) {
+    const decalage =
+      tourneeId && 'decalages' in f && Array.isArray(f.decalages) ? f.decalages[0] : undefined;
+    if (decalage && 'dateReport' in decalage) {
+      decalages[isoDate(f.dateDebut)] = isoDate(decalage.dateReport as Date);
+      continue;
+    }
+    const courant = new Date(f.dateDebut);
+    while (courant <= f.dateFin) {
+      datesFermees.push(isoDate(courant));
+      courant.setUTCDate(courant.getUTCDate() + 1);
+    }
+  }
+  const annees = [Number(base.debut.slice(0, 4)), Number(base.fin.slice(0, 4))];
   return placerLivraisons({
-    ...regle,
-    fermetures: fermetures.map((f) => isoDate(f.date)),
+    ...base,
+    fermetures: datesFermees,
     feries: joursFeries(annees).map((f) => f.date),
+    decalages,
   });
 }
 

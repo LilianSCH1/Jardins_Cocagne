@@ -17,10 +17,15 @@ export function routesProduits(prisma: PrismaClient): Router {
   routeur.use(exigerRole('direction', 'salarie'));
   routeur.get('/', async (req, res) => {
     const { id } = jardinDe(req);
+    const produits = await dansJardin(prisma, id, (tx) =>
+      tx.produit.findMany({ where: { jardinId: id }, orderBy: { nom: 'asc' } }),
+    );
     res.json({
-      donnees: await dansJardin(prisma, id, (tx) =>
-        tx.produit.findMany({ where: { jardinId: id }, orderBy: { nom: 'asc' } }),
-      ),
+      donnees: produits.map((p) => ({
+        ...p,
+        prix: Number(p.prix),
+        marge: p.marge === null ? null : Number(p.marge),
+      })),
     });
   });
   routeur.post('/', exigerRole('direction'), async (req, res) => {
@@ -29,7 +34,13 @@ export function routesProduits(prisma: PrismaClient): Router {
     const produit = await dansJardin(prisma, id, (tx) =>
       tx.produit.create({ data: { jardinId: id, ...donnees } }),
     );
-    res.status(201).json({ donnees: { ...produit, prix: Number(produit.prix) } });
+    res.status(201).json({
+      donnees: {
+        ...produit,
+        prix: Number(produit.prix),
+        marge: produit.marge === null ? null : Number(produit.marge),
+      },
+    });
   });
   routeur.patch('/:id', exigerRole('direction'), async (req, res) => {
     const donnees = valider(schemaProduit.partial(), req.body);
@@ -40,7 +51,13 @@ export function routesProduits(prisma: PrismaClient): Router {
         data: donnees,
       }),
     );
-    res.json({ donnees: { ...produit, prix: Number(produit.prix) } });
+    res.json({
+      donnees: {
+        ...produit,
+        prix: Number(produit.prix),
+        marge: produit.marge === null ? null : Number(produit.marge),
+      },
+    });
   });
   routeur.delete('/:id', exigerRole('direction'), async (req, res) => {
     const { id: jardinId } = jardinDe(req);
@@ -117,20 +134,6 @@ export function routesAbonnements(prisma: PrismaClient): Router {
           debut: dateSeule(donnees.debut),
         },
       });
-    }).catch((erreur: unknown) => {
-      if (
-        typeof erreur === 'object' &&
-        erreur !== null &&
-        'code' in erreur &&
-        erreur.code === 'P2002'
-      ) {
-        throw new ErreurApi(
-          409,
-          'abonnement_existe',
-          'Cet adhérent a déjà ce panier pour cette saison.',
-        );
-      }
-      throw erreur;
     });
     res.status(201).json({
       donnees: {

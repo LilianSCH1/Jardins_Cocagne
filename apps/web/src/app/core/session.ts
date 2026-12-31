@@ -20,8 +20,9 @@ export type Role =
   | 'partenaire';
 
 /** Personne connectée, vue par l'interface. */
-export interface Utilisateur extends Omit<UtilisateurConnecte, 'role'> {
+export interface Utilisateur extends Omit<UtilisateurConnecte, 'role' | 'roles'> {
   readonly role: Exclude<Role, 'visiteur'>;
+  readonly roles?: readonly Exclude<Role, 'visiteur'>[];
 }
 
 const LIBELLES: Readonly<Record<Role, string>> = {
@@ -188,6 +189,7 @@ function utilisateurApercu(role: Exclude<Role, 'visiteur'>): Utilisateur {
     nom: '',
     prenom: 'Aperçu',
     role,
+    roles: [role],
     jardin: { slug: 'thaon', nom: 'Jardin de Cocagne de Thaon-les-Vosges' },
   };
 }

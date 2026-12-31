@@ -15,6 +15,7 @@ function utilisateur(role: Exclude<Role, 'visiteur'>): Utilisateur {
     nom: 'Test',
     prenom: role === 'adherent' ? 'Claire' : role === 'direction' ? 'Marie' : 'Camille',
     role,
+    roles: [role],
     jardin: { slug: 'thaon', nom: 'Jardin de Cocagne de Thaon-les-Vosges' },
   };
 }

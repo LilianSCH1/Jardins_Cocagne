@@ -12,10 +12,18 @@ const texteOptionnel = (max: number) => z.string().trim().max(max).nullable().op
 export const CATEGORIES_DEPOT = ['ouvert', 'reserve', 'professionnel'] as const;
 export const PERIODES_ADHESION = ['annee_civile', 'avril_mars'] as const;
 export const STATUTS_ABONNEMENT = ['actif', 'suspendu', 'termine'] as const;
+export const FREQUENCES = ['hebdomadaire', 'quinzaine', 'mensuelle'] as const;
+export const TYPES_FERMETURE = ['ferie', 'fermeture', 'exceptionnelle'] as const;
+export const TYPES_CLIENT = ['physique', 'morale'] as const;
+export const STATUTS_ADHESION = ['en_attente', 'active', 'expiree', 'annulee'] as const;
+export const TYPES_PRODUIT = ['elementaire', 'lot', 'non_alimentaire'] as const;
 
 export const schemaFicheJardin = z
   .object({
     nom: texte(120),
+    raisonSociale: texteOptionnel(160),
+    siegeSocial: texteOptionnel(300),
+    adresseGestion: texteOptionnel(300),
     adresse: texteOptionnel(300),
     codePostal: z.string().regex(/^\d{5}$/, 'Le code postal doit contenir 5 chiffres.'),
     ville: texte(120),
@@ -27,7 +35,10 @@ export const schemaFicheJardin = z
     logoUrl: texteOptionnel(500),
     email: z.email({ error: "L'adresse e-mail n'est pas valide." }).max(254).nullable().optional(),
     telephone: texteOptionnel(20),
+    contact: texteOptionnel(120),
+    siteWeb: texteOptionnel(300),
     iban: texteOptionnel(34),
+    bic: texteOptionnel(11),
     ics: texteOptionnel(35),
     soumisTva: z.boolean().optional(),
     periodeAdhesion: z.enum(PERIODES_ADHESION).optional(),
@@ -40,6 +51,7 @@ export const schemaFicheJardin = z
       .nullable()
       .optional(),
     tarifTrimestriel: z.number().min(0).max(999999.99).nullable().optional(),
+    partReseau: z.number().min(0).max(999999.99).nullable().optional(),
   })
   .partial();
 
@@ -54,9 +66,31 @@ export const schemaSaison = z
     path: ['fin'],
   });
 
-export const schemaFermeture = z.object({
-  date: dateIso,
-  motif: texte(120),
+export const schemaFermeture = z
+  .object({
+    /** Ancien alias conservé pour les appels existants (vaut `dateDebut` = `dateFin`). */
+    date: dateIso.optional(),
+    dateDebut: dateIso.optional(),
+    dateFin: dateIso.optional(),
+    type: z.enum(TYPES_FERMETURE).optional(),
+    motif: texte(120),
+  })
+  .refine((v) => Boolean(v.dateDebut ?? v.date), {
+    message: 'Indiquez la date de début de la fermeture.',
+    path: ['dateDebut'],
+  })
+  .refine(
+    (v) => {
+      const debut = v.dateDebut ?? v.date;
+      const fin = v.dateFin ?? debut;
+      return !debut || !fin || debut <= fin;
+    },
+    { message: 'La fin de fermeture doit suivre son début.', path: ['dateFin'] },
+  );
+
+export const schemaDecalageFermeture = z.object({
+  tourneeId: z.uuid(),
+  dateReport: dateIso,
 });
 
 export const schemaCategorieClient = z.object({ nom: texte(80) });
@@ -66,13 +100,22 @@ export const schemaTypeAdhesion = z.object({
 });
 
 export const schemaAdherent = z.object({
+  type: z.enum(TYPES_CLIENT).optional(),
+  civilite: texteOptionnel(20),
+  raisonSociale: texteOptionnel(160),
   nom: texte(80),
   prenom: texte(80),
   email: z.email({ error: "L'adresse e-mail n'est pas valide." }).max(254).nullish(),
   telephone: texteOptionnel(20),
+  telephone2: texteOptionnel(20),
+  telephone3: texteOptionnel(20),
   adresse: texteOptionnel(300),
   codePostal: z.string().regex(/^\d{5}$/, 'Le code postal doit contenir 5 chiffres.'),
   ville: texte(120),
+  profession: texteOptionnel(120),
+  dateNaissance: dateIso.nullable().optional(),
+  commentaire: texteOptionnel(1000),
+  dispenseAdhesion: z.boolean().optional(),
   categorieId: z.uuid().nullable().optional(),
 });
 
@@ -80,12 +123,20 @@ export const schemaAdhesion = z.object({
   adherentId: z.uuid(),
   typeAdhesionId: z.uuid(),
   saisonId: z.uuid(),
+  dateDebut: dateIso.nullable().optional(),
+  dateFin: dateIso.nullable().optional(),
   payeeLe: dateIso.nullable().optional(),
+  statut: z.enum(STATUTS_ADHESION).optional(),
 });
 
 export const schemaProduit = z.object({
   nom: texte(120),
+  unite: texte(40).optional(),
   prix: z.number().min(0).max(999999.99),
+  marge: z.number().min(0).max(100).nullable().optional(),
+  type: z.enum(TYPES_PRODUIT).optional(),
+  description: texteOptionnel(1000),
+  photoUrl: texteOptionnel(500),
   actif: z.boolean().optional(),
 });
 
@@ -99,10 +150,23 @@ export const schemaDepot = z.object({
   capacite: z.number().int().min(0).max(100000).nullable().optional(),
   actif: z.boolean().optional(),
   categorie: z.enum(CATEGORIES_DEPOT).optional(),
+  categorieClientId: z.uuid().nullable().optional(),
+  texteReserve: texteOptionnel(300),
   motDePasse: z.string().min(8).max(200).nullable().optional(),
+  email: z.email({ error: "L'adresse e-mail n'est pas valide." }).max(254).nullable().optional(),
+  siteWeb: texteOptionnel(300),
   photoUrl: texteOptionnel(500),
+  presentation: texteOptionnel(1000),
+  commentaire: texteOptionnel(1000),
   referent: texteOptionnel(120),
+  referentEmail: z
+    .email({ error: "L'adresse e-mail du référent n'est pas valide." })
+    .max(254)
+    .nullable()
+    .optional(),
+  referentTelephone: texteOptionnel(20),
   telephone: texteOptionnel(20),
+  creneauLivraison: texteOptionnel(120),
   horaires: texteOptionnel(300),
 });
 
@@ -125,18 +189,19 @@ export const schemaAbonnement = z
     depotId: z.uuid(),
     tourneeId: z.uuid(),
     saisonId: z.uuid(),
-    frequence: z.enum(['hebdomadaire', 'quinzaine']),
+    frequence: z.enum(FREQUENCES),
     debut: dateIso,
     fin: dateIso.nullable().optional(),
     nombreLivraisons: z.number().int().min(1).max(100),
     parite: z.number().int().min(0).max(1).nullable().optional(),
+    semaineDuMois: z.number().int().min(1).max(5).nullable().optional(),
   })
   .refine(({ debut, fin }) => !fin || debut <= fin, {
     message: 'La fin doit suivre le début.',
     path: ['fin'],
   });
 
-export const schemaDateLivraison = z.object({ date: dateIso });
+export const schemaDateLivraison = z.object({ date: dateIso, motif: texteOptionnel(300) });
 
 export type FicheJardin = z.infer<typeof schemaFicheJardin>;
 export type Saison = z.infer<typeof schemaSaison>;
@@ -152,3 +217,8 @@ export type Abonnement = z.infer<typeof schemaAbonnement>;
 export type CategorieDepot = (typeof CATEGORIES_DEPOT)[number];
 export type PeriodeAdhesion = (typeof PERIODES_ADHESION)[number];
 export type StatutAbonnement = (typeof STATUTS_ABONNEMENT)[number];
+export type Frequence = (typeof FREQUENCES)[number];
+export type TypeFermeture = (typeof TYPES_FERMETURE)[number];
+export type TypeClient = (typeof TYPES_CLIENT)[number];
+export type StatutAdhesion = (typeof STATUTS_ADHESION)[number];
+export type TypeProduit = (typeof TYPES_PRODUIT)[number];

@@ -2,8 +2,10 @@
 //
 // Chaque table métier porte `jardin_id`. Les clés étrangères entre tables métier
 // incluent `jardin_id` : une ligne ne peut référencer qu'une ligne du même jardin.
-// Les politiques RLS (migration « isolation_jardins ») filtrent ensuite chaque
-// requête sur le jardin de la requête HTTP.
+// Les politiques RLS (migration « isolation_jardins » et suivantes) filtrent
+// ensuite chaque requête sur le jardin de la requête HTTP.
+//
+// Aligné sur la modélisation définitive (`rendus/Modelisation-definitive-Schmitt-Lalaut.pdf`).
 
 generator client {
   provider      = "prisma-client-js"
@@ -16,18 +18,10 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// Rôles de l'application (proposition technique, page 14).
-enum Role {
-  direction
-  salarie
-  benevole
-  livreur
-  adherent
-}
-
 enum Frequence {
   hebdomadaire
   quinzaine
+  mensuelle
 }
 
 enum StatutLivraison {
@@ -37,6 +31,7 @@ enum StatutLivraison {
   reportee
   /// Absence annoncée par l'adhérent depuis son espace : le panier n'est pas préparé.
   absence_signalee
+  annulee
 }
 
 enum StatutNotification {
@@ -62,11 +57,87 @@ enum StatutAbonnement {
   termine
 }
 
-/// Un jardin du réseau. Seule table sans `jardin_id` : sa fiche est publique.
+enum TypeFermeture {
+  ferie
+  fermeture
+  exceptionnelle
+}
+
+enum TypeClient {
+  physique
+  morale
+}
+
+enum StatutAdhesion {
+  en_attente
+  active
+  expiree
+  annulee
+}
+
+enum TypeProduit {
+  elementaire
+  lot
+  non_alimentaire
+}
+
+/// Rôle applicatif (table de référence globale : direction, salarie, benevole, livreur, adherent).
+model Role {
+  id  String @id @default(uuid()) @db.Uuid
+  nom String @unique @db.VarChar(40)
+
+  permissions  RolePermission[]
+  utilisateurs UtilisateurRole[]
+
+  @@map("roles")
+}
+
+/// Permission fine accordée par un ou plusieurs rôles.
+model Permission {
+  id      String @id @default(uuid()) @db.Uuid
+  code    String @unique @db.VarChar(80)
+  libelle String
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+/// Association RÔLE ↔ PERMISSION (ACCORDER).
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+/// Association UTILISATEUR ↔ RÔLE (ATTRIBUER), isolée par jardin (RLS).
+model UtilisateurRole {
+  jardinId      String @map("jardin_id") @db.Uuid
+  utilisateurId String @map("utilisateur_id") @db.Uuid
+  roleId        String @map("role_id") @db.Uuid
+
+  jardin      Jardin      @relation(fields: [jardinId], references: [id], onDelete: Restrict)
+  utilisateur Utilisateur @relation(fields: [jardinId, utilisateurId], references: [jardinId, id], onDelete: Cascade)
+  role        Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([utilisateurId, roleId])
+  @@index([jardinId, utilisateurId])
+  @@map("utilisateur_roles")
+}
+
+/// Un jardin du réseau. Seule table métier sans `jardin_id` : sa fiche est publique.
 model Jardin {
   id               String          @id @default(uuid()) @db.Uuid
   slug             String          @unique @db.VarChar(40)
   nom              String
+  raisonSociale    String?         @map("raison_sociale")
+  siegeSocial      String?         @map("siege_social")
+  adresseGestion   String?         @map("adresse_gestion")
   adresse          String?
   codePostal       String          @map("code_postal") @db.Char(5)
   ville            String
@@ -76,29 +147,35 @@ model Jardin {
   logoUrl          String?         @map("logo_url")
   email            String?         @db.VarChar(254)
   telephone        String?         @db.VarChar(20)
+  contact          String?
+  siteWeb          String?         @map("site_web")
   iban             String?
+  bic              String?         @db.VarChar(11)
   ics              String?
   soumisTva        Boolean         @default(false) @map("soumis_tva")
   periodeAdhesion  PeriodeAdhesion @default(annee_civile) @map("periode_adhesion")
   dateCharniere    String?         @map("date_charniere") @db.VarChar(5)
   tarifTrimestriel Decimal?        @map("tarif_trimestriel") @db.Decimal(8, 2)
+  partReseau       Decimal?        @map("part_reseau") @db.Decimal(8, 2)
   creeLe           DateTime        @default(now()) @map("cree_le") @db.Timestamptz(6)
 
-  utilisateurs   Utilisateur[]
-  sessions       Session[]
-  saisons        Saison[]
-  fermetures     Fermeture[]
-  categories     CategorieClient[]
-  typesAdhesion  TypeAdhesion[]
-  adherents      Adherent[]
-  adhesions      Adhesion[]
-  produits       Produit[]
-  depots         Depot[]
-  tournees       Tournee[]
-  arretsTournees ArretTournee[]
-  abonnements    Abonnement[]
-  livraisons     Livraison[]
-  notifications  Notification[]
+  utilisateurs      Utilisateur[]
+  utilisateurRoles  UtilisateurRole[]
+  sessions          Session[]
+  saisons           Saison[]
+  fermetures        Fermeture[]
+  decalages         DecalageFermeture[]
+  categories        CategorieClient[]
+  typesAdhesion     TypeAdhesion[]
+  adherents         Adherent[]
+  adhesions         Adhesion[]
+  produits          Produit[]
+  depots            Depot[]
+  tournees          Tournee[]
+  arretsTournees    ArretTournee[]
+  abonnements       Abonnement[]
+  livraisons        Livraison[]
+  notifications     Notification[]
 
   @@map("jardins")
 }
@@ -110,14 +187,14 @@ model Utilisateur {
   email            String    @db.VarChar(254)
   nom              String
   prenom           String
-  role             Role
   /// Empreinte argon2id, jamais le mot de passe.
   motDePasse       String    @map("mot_de_passe")
   echecsConnexion  Int       @default(0) @map("echecs_connexion")
   verrouilleJusqua DateTime? @map("verrouille_jusqua") @db.Timestamptz(6)
   creeLe           DateTime  @default(now()) @map("cree_le") @db.Timestamptz(6)
 
-  jardin   Jardin    @relation(fields: [jardinId], references: [id], onDelete: Restrict)
+  jardin   Jardin            @relation(fields: [jardinId], references: [id], onDelete: Restrict)
+  roles    UtilisateurRole[]
   sessions Session[]
   adherent Adherent?
 
@@ -159,20 +236,40 @@ model Saison {
   @@map("saisons")
 }
 
-/// Jour sans livraison : jour férié ou fermeture du jardin.
+/// Période sans livraison : jour férié, semaine de fermeture ou fermeture exceptionnelle.
 model Fermeture {
-  id       String   @id @default(uuid()) @db.Uuid
-  jardinId String   @map("jardin_id") @db.Uuid
-  date     DateTime @db.Date
-  motif    String
+  id        String        @id @default(uuid()) @db.Uuid
+  jardinId  String        @map("jardin_id") @db.Uuid
+  dateDebut DateTime      @map("date_debut") @db.Date
+  dateFin   DateTime      @map("date_fin") @db.Date
+  type      TypeFermeture @default(fermeture)
+  motif     String
 
-  jardin Jardin @relation(fields: [jardinId], references: [id], onDelete: Restrict)
+  jardin    Jardin              @relation(fields: [jardinId], references: [id], onDelete: Restrict)
+  decalages DecalageFermeture[]
 
-  @@unique([jardinId, date])
+  @@unique([jardinId, id])
+  @@unique([jardinId, dateDebut, dateFin])
   @@map("fermetures")
 }
 
-/// Catégorie tarifaire d'un adhérent (solidaire, standard, soutien…).
+/// Association DÉCALER : date de report d'une tournée lors d'une fermeture / jour férié.
+model DecalageFermeture {
+  jardinId    String   @map("jardin_id") @db.Uuid
+  fermetureId String   @map("fermeture_id") @db.Uuid
+  tourneeId   String   @map("tournee_id") @db.Uuid
+  dateReport  DateTime @map("date_report") @db.Date
+
+  jardin    Jardin    @relation(fields: [jardinId], references: [id], onDelete: Restrict)
+  fermeture Fermeture @relation(fields: [jardinId, fermetureId], references: [jardinId, id], onDelete: Cascade)
+  tournee   Tournee   @relation(fields: [jardinId, tourneeId], references: [jardinId, id], onDelete: Cascade)
+
+  @@id([fermetureId, tourneeId])
+  @@index([jardinId, tourneeId])
+  @@map("decalages_fermetures")
+}
+
+/// Catégorie tarifaire d'un client (particuliers, solidaire, AMAP, cantines…).
 model CategorieClient {
   id       String @id @default(uuid()) @db.Uuid
   jardinId String @map("jardin_id") @db.Uuid
@@ -180,6 +277,7 @@ model CategorieClient {
 
   jardin    Jardin     @relation(fields: [jardinId], references: [id], onDelete: Restrict)
   adherents Adherent[]
+  depots    Depot[]
 
   @@unique([jardinId, id])
   @@unique([jardinId, nom])
@@ -200,25 +298,35 @@ model TypeAdhesion {
   @@map("types_adhesion")
 }
 
+/// Acheteur (entité CLIENT du modèle ; la table physique reste `adherents`).
 model Adherent {
-  id              String    @id @default(uuid()) @db.Uuid
-  jardinId        String    @map("jardin_id") @db.Uuid
-  utilisateurId   String?   @map("utilisateur_id") @db.Uuid
-  categorieId     String?   @map("categorie_id") @db.Uuid
-  nom             String
-  prenom          String
-  email           String?   @db.VarChar(254)
-  telephone       String?   @db.VarChar(20)
-  adresse         String?
-  codePostal      String    @map("code_postal") @db.Char(5)
-  ville           String
+  id               String     @id @default(uuid()) @db.Uuid
+  jardinId         String     @map("jardin_id") @db.Uuid
+  utilisateurId    String?    @map("utilisateur_id") @db.Uuid
+  categorieId      String?    @map("categorie_id") @db.Uuid
+  type             TypeClient @default(physique)
+  civilite         String?    @db.VarChar(20)
+  raisonSociale    String?    @map("raison_sociale")
+  nom              String
+  prenom           String
+  email            String?    @db.VarChar(254)
+  telephone        String?    @db.VarChar(20)
+  telephone2       String?    @db.VarChar(20)
+  telephone3       String?    @db.VarChar(20)
+  adresse          String?
+  codePostal       String     @map("code_postal") @db.Char(5)
+  ville            String
+  profession       String?
+  dateNaissance    DateTime?  @map("date_naissance") @db.Date
+  commentaire      String?
+  dispenseAdhesion Boolean    @default(false) @map("dispense_adhesion")
   /// Consentements RGPD : informations du jardin par e-mail et par SMS.
-  accepteMails    Boolean   @default(false) @map("accepte_mails")
-  accepteSms      Boolean   @default(false) @map("accepte_sms")
-  consentementLe  DateTime? @map("consentement_le") @db.Timestamptz(6)
+  accepteMails     Boolean    @default(false) @map("accepte_mails")
+  accepteSms       Boolean    @default(false) @map("accepte_sms")
+  consentementLe   DateTime?  @map("consentement_le") @db.Timestamptz(6)
   /// Secret du lien iCal : il donne accès en lecture aux seules dates de livraison.
-  jetonCalendrier String?   @unique @map("jeton_calendrier") @db.VarChar(64)
-  creeLe          DateTime  @default(now()) @map("cree_le") @db.Timestamptz(6)
+  jetonCalendrier  String?    @unique @map("jeton_calendrier") @db.VarChar(64)
+  creeLe           DateTime   @default(now()) @map("cree_le") @db.Timestamptz(6)
 
   jardin        Jardin           @relation(fields: [jardinId], references: [id], onDelete: Restrict)
   utilisateur   Utilisateur?     @relation(fields: [jardinId, utilisateurId], references: [jardinId, id], onDelete: Restrict)
@@ -233,16 +341,19 @@ model Adherent {
   @@map("adherents")
 }
 
-/// Cotisation annuelle d'un adhérent pour une saison.
+/// Cotisation annuelle d'un client à l'association pour une saison.
 model Adhesion {
-  id             String    @id @default(uuid()) @db.Uuid
-  jardinId       String    @map("jardin_id") @db.Uuid
-  adherentId     String    @map("adherent_id") @db.Uuid
-  typeAdhesionId String    @map("type_adhesion_id") @db.Uuid
-  saisonId       String    @map("saison_id") @db.Uuid
-  payeeLe        DateTime? @map("payee_le") @db.Date
+  id             String         @id @default(uuid()) @db.Uuid
+  jardinId       String         @map("jardin_id") @db.Uuid
+  adherentId     String         @map("adherent_id") @db.Uuid
+  typeAdhesionId String         @map("type_adhesion_id") @db.Uuid
+  saisonId       String         @map("saison_id") @db.Uuid
+  dateDebut      DateTime?      @map("date_debut") @db.Date
+  dateFin        DateTime?      @map("date_fin") @db.Date
+  payeeLe        DateTime?      @map("payee_le") @db.Date
   /// Montant appliqué au moment de l'adhésion (tarif plein ou trimestriel).
-  montant        Decimal?  @db.Decimal(8, 2)
+  montant        Decimal?       @db.Decimal(8, 2)
+  statut         StatutAdhesion @default(active)
 
   jardin       Jardin       @relation(fields: [jardinId], references: [id], onDelete: Restrict)
   adherent     Adherent     @relation(fields: [jardinId, adherentId], references: [jardinId, id], onDelete: Cascade)
@@ -253,13 +364,18 @@ model Adhesion {
   @@map("adhesions")
 }
 
-/// Formule de panier vendue (petit panier, grand panier, panier fruits…).
+/// Produit vendu par le jardin (élémentaire, lot / panier, ou non alimentaire).
 model Produit {
-  id       String  @id @default(uuid()) @db.Uuid
-  jardinId String  @map("jardin_id") @db.Uuid
-  nom      String
-  prix     Decimal @db.Decimal(8, 2)
-  actif    Boolean @default(true)
+  id          String      @id @default(uuid()) @db.Uuid
+  jardinId    String      @map("jardin_id") @db.Uuid
+  nom         String
+  unite       String      @default("pièce") @db.VarChar(40)
+  prix        Decimal     @db.Decimal(8, 2)
+  marge       Decimal?    @db.Decimal(5, 2)
+  type        TypeProduit @default(lot)
+  description String?
+  photoUrl    String?     @map("photo_url")
+  actif       Boolean     @default(true)
 
   jardin      Jardin       @relation(fields: [jardinId], references: [id], onDelete: Restrict)
   abonnements Abonnement[]
@@ -269,29 +385,40 @@ model Produit {
   @@map("produits")
 }
 
-/// Point de dépôt où les adhérents retirent leur panier.
+/// Point de dépôt où les clients retirent leur panier.
 model Depot {
-  id         String         @id @default(uuid()) @db.Uuid
-  jardinId   String         @map("jardin_id") @db.Uuid
-  nom        String
-  adresse    String
-  codePostal String         @map("code_postal") @db.Char(5)
-  ville      String
-  latitude   Float?
-  longitude  Float?
-  capacite   Int?
-  actif      Boolean        @default(true)
-  categorie  CategorieDepot @default(ouvert)
+  id                String         @id @default(uuid()) @db.Uuid
+  jardinId          String         @map("jardin_id") @db.Uuid
+  categorieClientId String?        @map("categorie_client_id") @db.Uuid
+  nom               String
+  adresse           String
+  codePostal        String         @map("code_postal") @db.Char(5)
+  ville             String
+  latitude          Float?
+  longitude         Float?
+  capacite          Int?
+  actif             Boolean        @default(true)
+  categorie         CategorieDepot @default(ouvert)
+  texteReserve      String?        @map("texte_reserve")
   /// Empreinte argon2 du mot de passe d'un dépôt réservé.
-  motDePasse String?        @map("mot_de_passe")
-  photoUrl   String?        @map("photo_url")
-  referent   String?
-  telephone  String?        @db.VarChar(20)
-  horaires   String?
+  motDePasse        String?        @map("mot_de_passe")
+  email             String?        @db.VarChar(254)
+  siteWeb           String?        @map("site_web")
+  photoUrl          String?        @map("photo_url")
+  presentation      String?
+  commentaire       String?
+  referent          String?
+  referentEmail     String?        @map("referent_email") @db.VarChar(254)
+  referentTelephone String?        @map("referent_telephone") @db.VarChar(20)
+  telephone         String?        @db.VarChar(20)
+  creneauLivraison  String?        @map("creneau_livraison")
+  horaires          String?
 
-  jardin      Jardin         @relation(fields: [jardinId], references: [id], onDelete: Restrict)
-  arrets      ArretTournee[]
-  abonnements Abonnement[]
+  jardin          Jardin           @relation(fields: [jardinId], references: [id], onDelete: Restrict)
+  categorieClient CategorieClient? @relation(fields: [jardinId, categorieClientId], references: [jardinId, id], onDelete: Restrict)
+  arrets          ArretTournee[]
+  abonnements     Abonnement[]
+  livraisons      Livraison[]
 
   @@unique([jardinId, id])
   @@unique([jardinId, nom])
@@ -308,16 +435,18 @@ model Tournee {
   jourPreparation Int?    @map("jour_preparation") @db.SmallInt
   couleur         String  @default("#c8ec5a")
 
-  jardin      Jardin         @relation(fields: [jardinId], references: [id], onDelete: Restrict)
+  jardin      Jardin              @relation(fields: [jardinId], references: [id], onDelete: Restrict)
   arrets      ArretTournee[]
   abonnements Abonnement[]
+  livraisons  Livraison[]
+  decalages   DecalageFermeture[]
 
   @@unique([jardinId, id])
   @@unique([jardinId, nom])
   @@map("tournees")
 }
 
-/// Dépôt desservi par une tournée, à sa place dans l'ordre de passage.
+/// Dépôt desservi par une tournée, à sa place dans l'ordre de passage (DESSERVIR).
 model ArretTournee {
   jardinId  String @map("jardin_id") @db.Uuid
   tourneeId String @map("tournee_id") @db.Uuid
@@ -333,13 +462,14 @@ model ArretTournee {
   @@map("arrets_tournees")
 }
 
+/// Abonnement panier. Plusieurs abonnements simultanés sont permis, même sur le même produit.
 model Abonnement {
   id               String           @id @default(uuid()) @db.Uuid
   jardinId         String           @map("jardin_id") @db.Uuid
   adherentId       String           @map("adherent_id") @db.Uuid
   produitId        String           @map("produit_id") @db.Uuid
   depotId          String           @map("depot_id") @db.Uuid
-  tourneeId        String?          @map("tournee_id") @db.Uuid
+  tourneeId        String           @map("tournee_id") @db.Uuid
   saisonId         String           @map("saison_id") @db.Uuid
   frequence        Frequence
   debut            DateTime         @db.Date
@@ -347,39 +477,48 @@ model Abonnement {
   nombreLivraisons Int              @default(25) @map("nombre_livraisons")
   /// 0 = semaines paires, 1 = impaires ; utile pour une livraison tous les 15 jours.
   parite           Int?             @db.SmallInt
+  /// 1 à 5 ; utile pour une livraison mensuelle.
+  semaineDuMois    Int?             @map("semaine_du_mois") @db.SmallInt
   statut           StatutAbonnement @default(actif)
 
   jardin     Jardin      @relation(fields: [jardinId], references: [id], onDelete: Restrict)
   adherent   Adherent    @relation(fields: [jardinId, adherentId], references: [jardinId, id], onDelete: Restrict)
   produit    Produit     @relation(fields: [jardinId, produitId], references: [jardinId, id], onDelete: Restrict)
   depot      Depot       @relation(fields: [jardinId, depotId], references: [jardinId, id], onDelete: Restrict)
-  tournee    Tournee?    @relation(fields: [jardinId, tourneeId], references: [jardinId, id], onDelete: Restrict)
+  tournee    Tournee     @relation(fields: [jardinId, tourneeId], references: [jardinId, id], onDelete: Restrict)
   saison     Saison      @relation(fields: [jardinId, saisonId], references: [jardinId, id], onDelete: Restrict)
   livraisons Livraison[]
 
   @@unique([jardinId, id])
-  @@unique([jardinId, adherentId, saisonId, produitId])
   @@index([jardinId, adherentId])
   @@index([jardinId, depotId])
   @@index([jardinId, tourneeId])
   @@map("abonnements")
 }
 
-/// Livraison prévue d'un abonnement à une date.
+/// Livraison prévue d'un abonnement à une date (conserve le dépôt et la tournée réels).
 model Livraison {
   id                String          @id @default(uuid()) @db.Uuid
   jardinId          String          @map("jardin_id") @db.Uuid
   abonnementId      String          @map("abonnement_id") @db.Uuid
+  depotId           String          @map("depot_id") @db.Uuid
+  tourneeId         String          @map("tournee_id") @db.Uuid
   date              DateTime        @db.Date
+  dateInitiale      DateTime?       @map("date_initiale") @db.Date
   statut            StatutLivraison @default(prevue)
+  motif             String?
   /// Moment où l'adhérent a annoncé son absence.
   absenceSignaleeLe DateTime?       @map("absence_signalee_le") @db.Timestamptz(6)
 
   jardin     Jardin     @relation(fields: [jardinId], references: [id], onDelete: Restrict)
   abonnement Abonnement @relation(fields: [jardinId, abonnementId], references: [jardinId, id], onDelete: Cascade)
+  depot      Depot      @relation(fields: [jardinId, depotId], references: [jardinId, id], onDelete: Restrict)
+  tournee    Tournee    @relation(fields: [jardinId, tourneeId], references: [jardinId, id], onDelete: Restrict)
 
   @@unique([abonnementId, date])
   @@index([jardinId, date])
+  @@index([jardinId, depotId])
+  @@index([jardinId, tourneeId])
   @@map("livraisons")
 }
 

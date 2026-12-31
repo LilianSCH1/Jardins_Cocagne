@@ -1,5 +1,11 @@
 import type { PrismaClient } from '@prisma/client';
-import { schemaFermeture, schemaFicheJardin, schemaSaison, type Reponse } from '@cocagne/shared';
+import {
+  schemaDecalageFermeture,
+  schemaFermeture,
+  schemaFicheJardin,
+  schemaSaison,
+  type Reponse,
+} from '@cocagne/shared';
 import { Router } from 'express';
 
 import { exigerRole } from './auth.js';
@@ -11,6 +17,9 @@ interface JardinReglages {
   id: string;
   slug: string;
   nom: string;
+  raisonSociale: string | null;
+  siegeSocial: string | null;
+  adresseGestion: string | null;
   adresse: string | null;
   codePostal: string;
   ville: string;
@@ -18,12 +27,16 @@ interface JardinReglages {
   logoUrl: string | null;
   email: string | null;
   telephone: string | null;
+  contact: string | null;
+  siteWeb: string | null;
   iban: string | null;
+  bic: string | null;
   ics: string | null;
   soumisTva: boolean;
   periodeAdhesion: string;
   dateCharniere: string | null;
   tarifTrimestriel: number | null;
+  partReseau: number | null;
 }
 
 /**
@@ -40,7 +53,11 @@ export function routesReglages(prisma: PrismaClient): Router {
       Promise.all([
         tx.jardin.findUniqueOrThrow({ where: { id } }),
         tx.saison.findMany({ where: { jardinId: id }, orderBy: { debut: 'desc' } }),
-        tx.fermeture.findMany({ where: { jardinId: id }, orderBy: { date: 'asc' } }),
+        tx.fermeture.findMany({
+          where: { jardinId: id },
+          orderBy: { dateDebut: 'asc' },
+          include: { decalages: { select: { tourneeId: true, dateReport: true } } },
+        }),
       ]),
     );
     const annees = saisons.flatMap((s) => [s.debut.getUTCFullYear(), s.fin.getUTCFullYear()]);
@@ -48,7 +65,7 @@ export function routesReglages(prisma: PrismaClient): Router {
       donnees: {
         jardin: versJardin(jardin),
         saisons: saisons.map(versSaison),
-        fermetures: fermetures.map((f) => ({ id: f.id, date: isoDate(f.date), motif: f.motif })),
+        fermetures: fermetures.map(versFermeture),
         joursFeries: joursFeries(
           annees.length ? annees : [new Date().getUTCFullYear(), new Date().getUTCFullYear() + 1],
         ),
@@ -127,28 +144,57 @@ export function routesReglages(prisma: PrismaClient): Router {
   routeur.get('/fermetures', async (req, res) => {
     const { id } = jardinDe(req);
     const fermetures = await dansJardin(prisma, id, (tx) =>
-      tx.fermeture.findMany({ where: { jardinId: id }, orderBy: { date: 'asc' } }),
+      tx.fermeture.findMany({
+        where: { jardinId: id },
+        orderBy: { dateDebut: 'asc' },
+        include: { decalages: { select: { tourneeId: true, dateReport: true } } },
+      }),
     );
-    res.json({
-      donnees: fermetures.map((f) => ({ id: f.id, date: isoDate(f.date), motif: f.motif })),
-    });
+    res.json({ donnees: fermetures.map(versFermeture) });
   });
 
   routeur.post('/fermetures', exigerRole('direction'), async (req, res) => {
     const donnees = valider(schemaFermeture, req.body);
+    const debut = donnees.dateDebut ?? donnees.date!;
+    const fin = donnees.dateFin ?? debut;
     const { id } = jardinDe(req);
     try {
       const fermeture = await dansJardin(prisma, id, (tx) =>
         tx.fermeture.create({
-          data: { jardinId: id, date: dateSeule(donnees.date), motif: donnees.motif },
+          data: {
+            jardinId: id,
+            dateDebut: dateSeule(debut),
+            dateFin: dateSeule(fin),
+            type: donnees.type ?? 'fermeture',
+            motif: donnees.motif,
+          },
+          include: { decalages: { select: { tourneeId: true, dateReport: true } } },
         }),
       );
-      res.status(201).json({
-        donnees: { id: fermeture.id, date: isoDate(fermeture.date), motif: fermeture.motif },
-      });
+      res.status(201).json({ donnees: versFermeture(fermeture) });
     } catch {
-      throw new ErreurApi(409, 'fermeture_existe', 'Cette date est déjà fermée.');
+      throw new ErreurApi(409, 'fermeture_existe', 'Cette période est déjà fermée.');
     }
+  });
+
+  routeur.put('/fermetures/:id/decalages', exigerRole('direction'), async (req, res) => {
+    const { tourneeId, dateReport } = valider(schemaDecalageFermeture, req.body);
+    const { id: jardinId } = jardinDe(req);
+    const fermetureId = parametre(req.params['id']);
+    const decalage = await dansJardin(prisma, jardinId, (tx) =>
+      tx.decalageFermeture.upsert({
+        where: { fermetureId_tourneeId: { fermetureId, tourneeId } },
+        create: { jardinId, fermetureId, tourneeId, dateReport: dateSeule(dateReport) },
+        update: { dateReport: dateSeule(dateReport) },
+      }),
+    );
+    res.json({
+      donnees: {
+        fermetureId: decalage.fermetureId,
+        tourneeId: decalage.tourneeId,
+        dateReport: isoDate(decalage.dateReport),
+      },
+    });
   });
 
   routeur.delete('/fermetures/:id', exigerRole('direction'), async (req, res) => {
@@ -176,6 +222,9 @@ function versJardin(jardin: {
   id: string;
   slug: string;
   nom: string;
+  raisonSociale: string | null;
+  siegeSocial: string | null;
+  adresseGestion: string | null;
   adresse: string | null;
   codePostal: string;
   ville: string;
@@ -183,16 +232,43 @@ function versJardin(jardin: {
   logoUrl: string | null;
   email: string | null;
   telephone: string | null;
+  contact: string | null;
+  siteWeb: string | null;
   iban: string | null;
+  bic: string | null;
   ics: string | null;
   soumisTva: boolean;
   periodeAdhesion: string;
   dateCharniere: string | null;
   tarifTrimestriel: { toNumber(): number } | null;
+  partReseau: { toNumber(): number } | null;
 }): JardinReglages {
   return {
     ...jardin,
     tarifTrimestriel: jardin.tarifTrimestriel ? Number(jardin.tarifTrimestriel) : null,
+    partReseau: jardin.partReseau ? Number(jardin.partReseau) : null,
+  };
+}
+
+function versFermeture(f: {
+  id: string;
+  dateDebut: Date;
+  dateFin: Date;
+  type: string;
+  motif: string;
+  decalages: { tourneeId: string; dateReport: Date }[];
+}) {
+  return {
+    id: f.id,
+    date: isoDate(f.dateDebut),
+    dateDebut: isoDate(f.dateDebut),
+    dateFin: isoDate(f.dateFin),
+    type: f.type,
+    motif: f.motif,
+    decalages: f.decalages.map((d) => ({
+      tourneeId: d.tourneeId,
+      dateReport: isoDate(d.dateReport),
+    })),
   };
 }
 

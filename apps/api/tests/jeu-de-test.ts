@@ -1,4 +1,5 @@
-import { PrismaClient, type Role } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
+import type { RoleApi } from '@cocagne/shared';
 
 import { creerApp } from '../src/app.js';
 import { hacherMotDePasse } from '../src/auth.js';
@@ -68,18 +69,26 @@ export async function preparerJeu(): Promise<JeuDeTest> {
     const jardin = await admin.jardin.create({ data: fiche });
     const jardinId = jardin.id;
     jeu[fiche.slug] = await dansJardin(admin, jardinId, async (tx) => {
-      const roles: Role[] = ['direction', 'salarie', 'benevole', 'livreur', 'adherent'];
-      await tx.utilisateur.createMany({
-        data: roles.map((role) => ({
-          jardinId,
-          role,
-          email: `${role}@${fiche.slug}.test`,
-          nom: fiche.ville,
-          prenom: role,
-          motDePasse: '',
-        })),
-      });
-      await tx.utilisateur.updateMany({ data: { motDePasse: await empreinte } });
+      const roles: RoleApi[] = ['direction', 'salarie', 'benevole', 'livreur', 'adherent'];
+      const catalogueRoles = await tx.role.findMany();
+      const roleId = new Map(catalogueRoles.map((r) => [r.nom, r.id]));
+      const hash = await empreinte;
+      for (const role of roles) {
+        const idRole = roleId.get(role);
+        if (!idRole) throw new Error(`Rôle manquant en base : ${role}`);
+        const utilisateur = await tx.utilisateur.create({
+          data: {
+            jardinId,
+            email: `${role}@${fiche.slug}.test`,
+            nom: fiche.ville,
+            prenom: role,
+            motDePasse: hash,
+          },
+        });
+        await tx.utilisateurRole.create({
+          data: { jardinId, utilisateurId: utilisateur.id, roleId: idRole },
+        });
+      }
       const ids = [];
       for (const nom of adherents) {
         const a = await tx.adherent.create({

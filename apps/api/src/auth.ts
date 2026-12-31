@@ -119,6 +119,7 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
           FOR UPDATE NOWAIT`;
         const compte = await tx.utilisateur.findUnique({
           where: { jardinId_email: { jardinId: jardin.id, email } },
+          include: { roles: { include: { role: true } } },
         });
         if (!compte || (compte.verrouilleJusqua && compte.verrouilleJusqua > maintenant)) {
           await verifierLeurre(motDePasse);
@@ -179,14 +180,13 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
   if (options.accesDemo) {
     routeur.get('/demo', async (req, res) => {
       const { id: jardinId } = jardinDe(req);
-      const comptes = await dansJardin(prisma, jardinId, (tx) =>
-        tx.utilisateur.findMany({
-          where: { jardinId, ...COMPTES_DEMO },
-          distinct: ['role'],
-          select: { role: true },
+      const liens = await dansJardin(prisma, jardinId, (tx) =>
+        tx.utilisateurRole.findMany({
+          where: { jardinId, utilisateur: COMPTES_DEMO },
+          select: { role: { select: { nom: true } } },
         }),
       );
-      const presents = new Set(comptes.map((c) => c.role));
+      const presents = new Set(liens.map((l) => l.role.nom));
       const corps: Reponse<RolesDemo> = {
         donnees: { roles: ROLES.filter((r) => presents.has(r)) },
       };
@@ -198,7 +198,12 @@ export function routesAuth(prisma: PrismaClient, options: OptionsAuth): Router {
       const jardin = jardinDe(req);
       const ouverte = await dansJardin(prisma, jardin.id, async (tx) => {
         const compte = await tx.utilisateur.findFirst({
-          where: { jardinId: jardin.id, role, ...COMPTES_DEMO },
+          where: {
+            jardinId: jardin.id,
+            ...COMPTES_DEMO,
+            roles: { some: { role: { nom: role } } },
+          },
+          include: { roles: { include: { role: true } } },
           orderBy: { email: 'asc' },
         });
         if (!compte) return undefined;
@@ -250,7 +255,7 @@ export function authentifier(prisma: PrismaClient): RequestHandler {
     const session = await dansJardin(prisma, jardin.id, (tx) =>
       tx.session.findFirst({
         where: { jardinId: jardin.id, empreinte: empreinte(jeton), expireLe: { gt: new Date() } },
-        include: { utilisateur: true },
+        include: { utilisateur: { include: { roles: { include: { role: true } } } } },
       }),
     );
     if (session) req.utilisateur = decrire(session.utilisateur, jardin);
@@ -276,13 +281,19 @@ async function creerSession(
   return jeton;
 }
 
-function decrire(compte: Utilisateur, jardin: JardinRequete): UtilisateurConnecte {
+type CompteAvecRoles = Utilisateur & { roles: { role: { nom: string } }[] };
+
+function decrire(compte: CompteAvecRoles, jardin: JardinRequete): UtilisateurConnecte {
+  const noms = new Set(compte.roles.map((lien) => lien.role.nom));
+  // Ordre de préséance aligné sur ROLES (direction > salarie > benevole > livreur > adherent).
+  const roles = ROLES.filter((r) => noms.has(r));
   return {
     id: compte.id,
     email: compte.email,
     nom: compte.nom,
     prenom: compte.prenom,
-    role: compte.role,
+    role: roles[0] ?? 'adherent',
+    roles,
     jardin: { slug: jardin.slug, nom: jardin.nom },
   };
 }
@@ -305,7 +316,10 @@ export const exigerConnexion: RequestHandler = (req, _res, next) => {
 export function exigerRole(...roles: readonly RoleApi[]): RequestHandler {
   return (req, _res, next) => {
     if (!req.utilisateur) next(ErreurApi.nonConnecte());
-    else next(roles.includes(req.utilisateur.role) ? undefined : ErreurApi.interdit());
+    else {
+      const autorise = req.utilisateur.roles.some((role) => roles.includes(role));
+      next(autorise ? undefined : ErreurApi.interdit());
+    }
   };
 }
 

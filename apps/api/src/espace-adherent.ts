@@ -275,10 +275,28 @@ export function routesEspaceAdherent(prisma: PrismaClient, options: OptionsEspac
     const export_ = await dansJardin(prisma, jardinId, async (tx) => ({
       exporteLe: options.maintenant().toISOString(),
       adherent: ficheVisible(adherent),
-      compte: await tx.utilisateur.findFirst({
-        where: { jardinId, id: req.utilisateur!.id },
-        select: { email: true, nom: true, prenom: true, role: true, creeLe: true },
-      }),
+      compte: await tx.utilisateur
+        .findFirst({
+          where: { jardinId, id: req.utilisateur!.id },
+          select: {
+            email: true,
+            nom: true,
+            prenom: true,
+            creeLe: true,
+            roles: { select: { role: { select: { nom: true } } } },
+          },
+        })
+        .then((c) =>
+          c
+            ? {
+                email: c.email,
+                nom: c.nom,
+                prenom: c.prenom,
+                roles: c.roles.map((l) => l.role.nom),
+                creeLe: c.creeLe,
+              }
+            : null,
+        ),
       adhesions: await tx.adhesion.findMany({
         where: { jardinId, adherentId: adherent.id },
         select: {
